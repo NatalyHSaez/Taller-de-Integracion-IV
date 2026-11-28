@@ -86,4 +86,3 @@ const styles = StyleSheet.create({
   openLabel: { fontSize: 14, fontWeight: '700', lineHeight: 20 },
   pressed: { opacity: 0.76 },
 });
-

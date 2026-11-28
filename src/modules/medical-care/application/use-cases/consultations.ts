@@ -23,7 +23,6 @@ export function classifyConsultationError(cause: unknown): ConsultationError {
       : 'No fue posible cargar las atenciones. Revisa tu conexión e inténtalo nuevamente.',
   };
 }
-
 export type ConsultationsState = {
   patientId: string | null;
   items: MedicalConsultation[];

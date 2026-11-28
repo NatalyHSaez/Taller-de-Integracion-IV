@@ -12,7 +12,6 @@ mockModule('src/core/infrastructure/http/api-client.ts', {
     },
   },
 });
-
 const { medicalCareApi, parseConsultation, parseConsultationPage } = projectRequire(
   'src/modules/medical-care/infrastructure/api/medical-care-api.ts',
 );

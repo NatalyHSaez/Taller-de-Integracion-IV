@@ -15,7 +15,6 @@ let gateway: MedicalCareGateway | undefined;
 export function configureMedicalCare(value: MedicalCareGateway): void {
   gateway = value;
 }
-
 export function medicalCareGateway(): MedicalCareGateway {
   if (!gateway) throw new Error('El módulo de atención médica no está configurado.');
   return gateway;

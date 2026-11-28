@@ -11,7 +11,6 @@ export type Prescription = {
   instructions: string | null;
   createdAt: string;
 };
-
 export type MedicalConsultation = {
   id: string;
   patientId: string;

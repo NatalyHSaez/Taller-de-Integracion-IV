@@ -9,4 +9,3 @@ configureMedicalCare({
     return doctors.map((doctor) => ({ id: doctor.userId, fullName: doctor.fullName }));
   },
 });
-

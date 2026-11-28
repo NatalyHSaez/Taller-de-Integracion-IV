@@ -161,4 +161,3 @@ const styles = StyleSheet.create({
   emptyPrescription: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
   pressed: { opacity: 0.76 },
 });
-

@@ -26,7 +26,6 @@ const item = (id, patientId = 'p1', doctorId = 'd1') => ({
   updatedAt: '2026-11-20T15:00:00Z',
   finalizedAt: '2026-11-20T15:00:00Z',
 });
-
 function gateway(overrides = {}) {
   const calls = [];
   return {
