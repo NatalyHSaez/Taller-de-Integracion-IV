@@ -1,0 +1,118 @@
+/* global projectRequire, __dirname */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { ApiError } = projectRequire('src/core/domain/errors/index.ts');
+const {
+  classifyConsultationError,
+  createConsultationDetailController,
+  createConsultationsController,
+} = projectRequire('src/modules/medical-care/application/use-cases/consultations.ts');
+
+const item = (id, patientId = 'p1', doctorId = 'd1') => ({
+  id,
+  patientId,
+  doctorId,
+  occurredAt: '2026-11-20T15:00:00Z',
+  reason: `Control ${id}`,
+  clinicalImpression: null,
+  observations: null,
+  indications: null,
+  status: 'FINALIZED',
+  prescriptions: [],
+  createdAt: '2026-11-20T15:00:00Z',
+  updatedAt: '2026-11-20T15:00:00Z',
+  finalizedAt: '2026-11-20T15:00:00Z',
+});
+
+function gateway(overrides = {}) {
+  const calls = [];
+  return {
+    calls,
+    getConsultations: async (patientId, page, size) => {
+      calls.push({ patientId, page, size });
+      const all = [item(`${patientId}-1`, patientId), item(`${patientId}-2`, patientId), item(`${patientId}-3`, patientId)];
+      return { total: all.length, page, size, items: all.slice((page - 1) * size, page * size) };
+    },
+    getConsultationDetail: async (id) => item(id),
+    getDoctors: async () => [{ id: 'd1', fullName: 'Dra. Ana Pérez' }],
+    ...overrides,
+  };
+}
+
+test('lista pagina y resuelve el nombre del profesional', async () => {
+  const api = gateway();
+  const store = createConsultationsController(api, { pageSize: 2 });
+  await store.setPatient('p1');
+  assert.deepEqual(store.getState().items.map((row) => row.id), ['p1-1', 'p1-2']);
+  assert.equal(store.getState().doctorNames.d1, 'Dra. Ana Pérez');
+  assert.equal(store.getState().total, 3);
+  await store.loadMore();
+  assert.deepEqual(store.getState().items.map((row) => row.id), ['p1-1', 'p1-2', 'p1-3']);
+  assert.deepEqual(api.calls, [
+    { patientId: 'p1', page: 1, size: 2 },
+    { patientId: 'p1', page: 2, size: 2 },
+  ]);
+});
+
+test('cambiar de paciente limpia resultados e ignora respuestas tardías', async () => {
+  const pending = new Map();
+  const api = gateway({
+    getConsultations: (patientId, page, size) => new Promise((resolve) => pending.set(patientId, () => resolve({ total: 1, page, size, items: [item(`${patientId}-1`, patientId)] }))),
+  });
+  const store = createConsultationsController(api);
+  const first = store.setPatient('p1');
+  const second = store.setPatient('p2');
+  assert.deepEqual(store.getState().items, []);
+  pending.get('p2')();
+  await second;
+  pending.get('p1')();
+  await first;
+  assert.equal(store.getState().patientId, 'p2');
+  assert.deepEqual(store.getState().items.map((row) => row.id), ['p2-1']);
+});
+
+test('403, 404 y red entregan mensajes de la tarea', async () => {
+  const forbidden = gateway({
+    getConsultations: async () => { throw new ApiError({ code: 'FORBIDDEN', status: 403, message: 'x' }); },
+  });
+  const store = createConsultationsController(forbidden);
+  await store.setPatient('p1');
+  assert.equal(store.getState().error.message, 'No tienes acceso a este paciente.');
+
+  assert.equal(classifyConsultationError(new ApiError({ code: 'CONSULTATION_NOT_FOUND', status: 404, message: 'x' })).message, 'Atención no encontrada.');
+  assert.equal(classifyConsultationError(new TypeError('Network request failed')).kind, 'network');
+});
+
+test('detalle carga la atención, profesional y permite reintentar', async () => {
+  let fails = true;
+  const api = gateway({
+    getConsultationDetail: async (id) => {
+      if (fails) throw new ApiError({ code: 'CONSULTATION_NOT_FOUND', status: 404, message: 'x' });
+      return item(id);
+    },
+  });
+  const detail = createConsultationDetailController(api);
+  await detail.open('c1');
+  assert.equal(detail.getState().error.message, 'Atención no encontrada.');
+  fails = false;
+  await detail.retry();
+  assert.equal(detail.getState().item.id, 'c1');
+  assert.equal(detail.getState().doctorName, 'Dra. Ana Pérez');
+});
+
+test('las rutas delegan al módulo real y no muestran el placeholder anterior', () => {
+  const root = path.resolve(__dirname, '..', '..');
+  const route = fs.readFileSync(path.join(root, 'app', '(tabs)', 'atencion.tsx'), 'utf8');
+  const list = fs.readFileSync(path.join(root, 'src', 'modules', 'medical-care', 'presentation', 'screens', 'medical-care-screen.tsx'), 'utf8');
+  const detail = fs.readFileSync(path.join(root, 'src', 'modules', 'medical-care', 'presentation', 'screens', 'consultation-detail-screen.tsx'), 'utf8');
+  assert.match(route, /medical-care\/presentation\/screens\/medical-care-screen/);
+  assert.match(list, /createConsultationsController/);
+  assert.match(list, /Cargar más/);
+  assert.match(detail, /Impresión clínica/);
+  assert.match(detail, /Prescripciones/);
+  assert.doesNotMatch(list, /Módulo de consultas en desarrollo/);
+});
+

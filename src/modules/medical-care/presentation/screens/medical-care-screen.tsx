@@ -1,27 +1,172 @@
-import { StyleSheet, View } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useRouter, type Href } from 'expo-router';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/src/shared/presentation/components/themed-text';
-import { ThemedView } from '@/src/shared/presentation/components/themed-view';
+import { useAppState } from '../../../../core/presentation/session/use-app-state';
+import { createConsultationsController } from '../../application/use-cases/consultations';
+import { ConsultationCard } from '../components/consultation-card';
+import { ThemedText } from '../../../../shared/presentation/components/themed-text';
+import { ThemedView } from '../../../../shared/presentation/components/themed-view';
+import { useColorScheme } from '../../../../shared/presentation/hooks/use-color-scheme';
+import { BrandColors, Colors, type AppTheme } from '../../../../shared/presentation/theme';
 
-/** TI4-78: la navegación existe, pero Integra II aún no expone una API de consultas funcional. */
-export default function AtencionScreen() {
+export default function MedicalCareScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const colorScheme = useColorScheme();
+  const theme = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
+  const { user, selectedPatient, sessionMode } = useAppState();
+  const patientId = sessionMode === 'backend'
+    ? user?.role === 'patient' ? user.id : selectedPatient?.id ?? null
+    : null;
+  const patientName = user?.role === 'patient' ? user.name : selectedPatient?.name;
+  const controller = useMemo(() => createConsultationsController(), []);
+  const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
+
+  useEffect(() => {
+    void controller.setPatient(patientId);
+  }, [controller, patientId]);
+
   return (
-    <ThemedView style={styles.container}>
-      <View style={styles.card}>
-        <ThemedText type="title">Atención médica</ThemedText>
-        <ThemedText style={styles.description}>Módulo de consultas en desarrollo.</ThemedText>
-        <ThemedText style={styles.note}>
-          Todavía no es posible solicitar o revisar consultas, recetas ni documentos médicos desde esta pantalla.
-          La integración estará disponible cuando Integra II habilite los endpoints correspondientes.
-        </ThemedText>
-      </View>
+    <ThemedView style={styles.screen}>
+      <FlatList
+        data={state.items}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom + 20, 32) },
+          state.items.length === 0 && styles.emptyContent,
+        ]}
+        onEndReachedThreshold={0.35}
+        onEndReached={() => void controller.loadMore()}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <View style={styles.hero}>
+              <View style={styles.heroDecoration} />
+              <MaterialCommunityIcons name="clipboard-text-clock-outline" size={34} color={BrandColors.onPrimary} />
+              <ThemedText lightColor={BrandColors.onPrimary} darkColor={BrandColors.onPrimary} style={styles.heroTitle}>
+                Atenciones médicas
+              </ThemedText>
+              <ThemedText lightColor={BrandColors.onPrimaryMuted} darkColor={BrandColors.onPrimaryMuted} style={styles.heroText}>
+                {patientName ? `Historial clínico de ${patientName}.` : 'Consulta el historial clínico del paciente seleccionado.'}
+              </ThemedText>
+            </View>
+            {state.loaded && state.items.length > 0 && (
+              <View style={styles.summaryRow}>
+                <ThemedText style={[styles.summary, { color: theme.mutedText }]}>
+                  {state.total === 1 ? '1 atención' : `${state.total} atenciones`}
+                </ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Actualizar atenciones"
+                  onPress={() => void controller.refresh()}
+                  style={({ pressed }) => [styles.refresh, { borderColor: theme.border }, pressed && styles.pressed]}
+                >
+                  <MaterialCommunityIcons name="refresh" size={18} color={theme.primary} />
+                  <ThemedText style={[styles.refreshText, { color: theme.primary }]}>Actualizar</ThemedText>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <ConsultationCard
+            consultation={item}
+            doctorName={state.doctorNames[item.doctorId]}
+            theme={theme}
+            onPress={() => router.push(
+              { pathname: '/atencion/[consultationId]', params: { consultationId: item.id } } as unknown as Href,
+            )}
+          />
+        )}
+        ListEmptyComponent={
+          !patientId ? (
+            <EmptyState icon="account-search-outline" title="Selecciona un paciente" message="Elige un paciente relacionado para consultar sus atenciones médicas." theme={theme} />
+          ) : state.loading || state.patientId !== patientId ? (
+            <View style={styles.empty} accessibilityLabel="Cargando atenciones médicas">
+              <ActivityIndicator size="large" color={theme.primary} />
+              <ThemedText style={[styles.emptyMessage, { color: theme.mutedText }]}>Cargando atenciones…</ThemedText>
+            </View>
+          ) : state.error ? (
+            <EmptyState
+              icon={state.error.kind === 'forbidden' ? 'shield-lock-outline' : 'cloud-alert-outline'}
+              title={state.error.message}
+              message={state.error.kind === 'forbidden' ? 'Solicita al paciente que revise tu vínculo y sus permisos.' : 'Puedes volver a intentar la consulta.'}
+              theme={theme}
+              action={{ label: 'Reintentar', onPress: () => void controller.retry() }}
+            />
+          ) : (
+            <EmptyState icon="clipboard-text-outline" title="Sin atenciones registradas" message="Las atenciones médicas aparecerán aquí cuando estén disponibles." theme={theme} />
+          )
+        }
+        ListFooterComponent={
+          state.items.length === 0 ? null : state.loadingMore ? (
+            <View style={styles.footer}><ActivityIndicator color={theme.primary} /></View>
+          ) : state.loadMoreError ? (
+            <View style={styles.footer}>
+              <ThemedText accessibilityRole="alert" style={[styles.footerError, { color: theme.danger }]}>{state.loadMoreError}</ThemedText>
+              <ActionButton label="Reintentar" onPress={() => void controller.loadMore()} theme={theme} />
+            </View>
+          ) : state.items.length < state.total ? (
+            <View style={styles.footer}><ActionButton label="Cargar más" onPress={() => void controller.loadMore()} theme={theme} /></View>
+          ) : (
+            <ThemedText style={[styles.end, { color: theme.mutedText }]}>No hay más atenciones.</ThemedText>
+          )
+        }
+      />
     </ThemedView>
   );
 }
 
+function EmptyState({ icon, title, message, action, theme }: {
+  icon: 'account-search-outline' | 'shield-lock-outline' | 'cloud-alert-outline' | 'clipboard-text-outline';
+  title: string;
+  message: string;
+  action?: { label: string; onPress: () => void };
+  theme: AppTheme;
+}) {
+  return (
+    <View style={styles.empty}>
+      <MaterialCommunityIcons name={icon} size={44} color={theme.icon} />
+      <ThemedText style={styles.emptyTitle}>{title}</ThemedText>
+      <ThemedText style={[styles.emptyMessage, { color: theme.mutedText }]}>{message}</ThemedText>
+      {action && <ActionButton label={action.label} onPress={action.onPress} theme={theme} />}
+    </View>
+  );
+}
+
+function ActionButton({ label, onPress, theme }: { label: string; onPress: () => void; theme: AppTheme }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: theme.primary }, pressed && styles.pressed]}>
+      <ThemedText lightColor={theme.onPrimary} darkColor={theme.onPrimary} style={styles.actionText}>{label}</ThemedText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 24 },
-  card: { gap: 12, alignItems: 'center' },
-  description: { textAlign: 'center', fontWeight: '600' },
-  note: { textAlign: 'center', opacity: 0.75, lineHeight: 22 },
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 16 },
+  emptyContent: { flexGrow: 1 },
+  header: { gap: 15, paddingBottom: 15, paddingTop: 16 },
+  hero: { backgroundColor: BrandColors.primary, borderRadius: 22, minHeight: 170, overflow: 'hidden', padding: 21 },
+  heroDecoration: { backgroundColor: BrandColors.heroHighlight, borderRadius: 85, height: 170, opacity: 0.45, position: 'absolute', right: -55, top: -75, width: 170 },
+  heroTitle: { fontSize: 25, fontWeight: '800', lineHeight: 31, marginTop: 14 },
+  heroText: { fontSize: 15, lineHeight: 22, marginTop: 5, maxWidth: 305 },
+  summaryRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  summary: { fontSize: 14, lineHeight: 20 },
+  refresh: { alignItems: 'center', borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 6, minHeight: 40, paddingHorizontal: 12 },
+  refreshText: { fontSize: 14, fontWeight: '700' },
+  separator: { height: 10 },
+  empty: { alignItems: 'center', flex: 1, gap: 9, justifyContent: 'center', paddingHorizontal: 22, paddingVertical: 44 },
+  emptyTitle: { fontSize: 19, fontWeight: '700', lineHeight: 25, textAlign: 'center' },
+  emptyMessage: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  footer: { alignItems: 'center', gap: 9, paddingVertical: 20 },
+  footerError: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  action: { alignItems: 'center', borderRadius: 11, justifyContent: 'center', minHeight: 44, paddingHorizontal: 20 },
+  actionText: { fontSize: 15, fontWeight: '700' },
+  end: { fontSize: 14, lineHeight: 20, paddingVertical: 20, textAlign: 'center' },
+  pressed: { opacity: 0.76 },
 });

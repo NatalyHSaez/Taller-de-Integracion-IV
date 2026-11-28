@@ -1,0 +1,74 @@
+/* global mockModule, projectRequire */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const calls = [];
+let reply;
+mockModule('src/core/infrastructure/http/api-client.ts', {
+  apiClient: {
+    get: async (path, options) => {
+      calls.push({ path, options });
+      return typeof reply === 'function' ? reply(path, options) : reply;
+    },
+  },
+});
+
+const { medicalCareApi, parseConsultation, parseConsultationPage } = projectRequire(
+  'src/modules/medical-care/infrastructure/api/medical-care-api.ts',
+);
+
+const consultation = (overrides = {}) => ({
+  id: '11111111-1111-4111-8111-111111111111',
+  patientId: '22222222-2222-4222-8222-222222222222',
+  doctorId: '33333333-3333-4333-8333-333333333333',
+  occurredAt: '2026-11-20T15:00:00Z',
+  reason: 'Control de salud',
+  clinicalImpression: 'Paciente estable',
+  observations: null,
+  indications: 'Mantener tratamiento',
+  status: 'FINALIZED',
+  prescriptions: [{
+    id: '44444444-4444-4444-8444-444444444444',
+    consultationId: '11111111-1111-4111-8111-111111111111',
+    medicationName: 'Losartán',
+    dose: '50 mg',
+    frequency: 'Cada 24 horas',
+    duration: '30 días',
+    durationDays: 30,
+    instructions: 'Tomar en la mañana',
+    createdAt: '2026-11-20T15:10:00Z',
+  }],
+  createdAt: '2026-11-20T15:00:00Z',
+  updatedAt: '2026-11-20T15:10:00Z',
+  finalizedAt: '2026-11-20T15:10:00Z',
+  ...overrides,
+});
+
+test('consulta lista paginada y detalle por las rutas reales del Gateway', async () => {
+  calls.length = 0;
+  reply = { total: 1, page: 2, size: 5, items: [consultation()] };
+  const page = await medicalCareApi.getConsultations('paciente con espacio', 2, 5);
+  assert.equal(page.items[0].reason, 'Control de salud');
+  assert.deepEqual(calls[0], {
+    path: '/patients/paciente%20con%20espacio/consultations',
+    options: { query: { page: 2, size: 5 } },
+  });
+
+  reply = consultation();
+  const detail = await medicalCareApi.getConsultationDetail('consulta/extraña');
+  assert.equal(detail.prescriptions[0].medicationName, 'Losartán');
+  assert.equal(calls[1].path, '/consultations/consulta%2Fextra%C3%B1a');
+});
+
+test('rechaza estados, fechas, páginas y prescripciones inconsistentes', () => {
+  assert.throws(() => parseConsultation(consultation({ status: 'finalized' })), /atención médica inválida/);
+  assert.throws(() => parseConsultation(consultation({ occurredAt: 'ayer' })), /atención médica inválida/);
+  assert.throws(() => parseConsultation(consultation({ prescriptions: [
+    { ...consultation().prescriptions[0], consultationId: 'otra-consulta' },
+  ] })), /otra atención/);
+  assert.throws(
+    () => parseConsultationPage({ total: 1, page: 3, size: 5, items: [consultation()] }, 2, 5),
+    /página de atenciones inválida/,
+  );
+});
+

@@ -4,6 +4,7 @@ import '@/composition/configure/configure-monitoring';
 import '@/composition/configure/configure-relationships';
 import '@/composition/configure/configure-identity';
 import '@/composition/configure/configure-app-state';
+import '@/composition/configure/configure-medical-care';
 import { AccessBoundary } from "@/src/modules/identity/presentation/components/access-boundary";
 import { AppHeader } from "@/src/modules/dashboard/presentation/components/app-header";
 import { Colors } from "@/src/shared/presentation/theme";
@@ -97,6 +98,17 @@ function RootNavigator() {
           options={{
             headerShown: true,
             title: "Detalle de lectura",
+          }}
+        />
+
+        <Stack.Screen
+          name="atencion/[consultationId]"
+          options={{
+            headerShown: true,
+            title: "Detalle de atención",
+            header: () => (
+              <AppHeader back title="Detalle de atención" subtitle="Información clínica y prescripciones" />
+            ),
           }}
         />
 
