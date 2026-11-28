@@ -2,11 +2,13 @@ import type {
   ConsultationPage,
   MedicalConsultation,
   MedicalProfessional,
+  PatientTreatment,
 } from '../../domain/consultation';
 
 export type MedicalCareGateway = {
   getConsultations(patientId: string, page: number, size: number): Promise<ConsultationPage>;
   getConsultationDetail(consultationId: string): Promise<MedicalConsultation>;
+  getPatientTreatment(patientId: string): Promise<PatientTreatment>;
   getDoctors(patientId: string): Promise<MedicalProfessional[]>;
 };
 

@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppState } from '../../../../core/presentation/session/use-app-state';
@@ -41,6 +41,15 @@ export default function MedicalCareScreen() {
         ]}
         onEndReachedThreshold={0.35}
         onEndReached={() => void controller.loadMore()}
+        refreshControl={
+          <RefreshControl
+            refreshing={state.refreshing}
+            onRefresh={() => void controller.refresh()}
+            enabled={Boolean(patientId)}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListHeaderComponent={
           <View style={styles.header}>
@@ -54,6 +63,32 @@ export default function MedicalCareScreen() {
                 {patientName ? `Historial clínico de ${patientName}.` : 'Consulta el historial clínico del paciente seleccionado.'}
               </ThemedText>
             </View>
+            {patientId && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ver tratamiento activo"
+                onPress={() => router.push('/tratamiento' as unknown as Href)}
+                style={({ pressed }) => [
+                  styles.treatmentLink,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={[styles.treatmentIcon, { backgroundColor: theme.primarySoft }]}>
+                  <MaterialCommunityIcons name="medical-bag" size={22} color={theme.primary} />
+                </View>
+                <View style={styles.treatmentCopy}>
+                  <ThemedText style={styles.treatmentTitle}>Tratamiento activo</ThemedText>
+                  <ThemedText style={[styles.treatmentText, { color: theme.mutedText }]}>Revisa tus medicamentos e indicaciones vigentes.</ThemedText>
+                </View>
+                <MaterialCommunityIcons name="chevron-right" size={23} color={theme.primary} />
+              </Pressable>
+            )}
+            {state.error && state.items.length > 0 && (
+              <ThemedText accessibilityRole="alert" style={[styles.inlineError, { color: theme.danger }]}>
+                No se pudo actualizar: {state.error.message}
+              </ThemedText>
+            )}
             {state.loaded && state.items.length > 0 && (
               <View style={styles.summaryRow}>
                 <ThemedText style={[styles.summary, { color: theme.mutedText }]}>
@@ -157,6 +192,12 @@ const styles = StyleSheet.create({
   heroText: { fontSize: 15, lineHeight: 22, marginTop: 5, maxWidth: 305 },
   summaryRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   summary: { fontSize: 14, lineHeight: 20 },
+  treatmentLink: { alignItems: 'center', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 11, padding: 13 },
+  treatmentIcon: { alignItems: 'center', borderRadius: 11, height: 42, justifyContent: 'center', width: 42 },
+  treatmentCopy: { flex: 1 },
+  treatmentTitle: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  treatmentText: { fontSize: 13, lineHeight: 18 },
+  inlineError: { fontSize: 14, lineHeight: 20 },
   refresh: { alignItems: 'center', borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 6, minHeight: 40, paddingHorizontal: 12 },
   refreshText: { fontSize: 14, fontWeight: '700' },
   separator: { height: 10 },

@@ -12,7 +12,7 @@ mockModule('src/core/infrastructure/http/api-client.ts', {
     },
   },
 });
-const { medicalCareApi, parseConsultation, parseConsultationPage } = projectRequire(
+const { medicalCareApi, parseConsultation, parseConsultationPage, parsePatientTreatment } = projectRequire(
   'src/modules/medical-care/infrastructure/api/medical-care-api.ts',
 );
 
@@ -43,6 +43,30 @@ const consultation = (overrides = {}) => ({
   ...overrides,
 });
 
+const treatment = (overrides = {}) => ({
+  patientId: '22222222-2222-4222-8222-222222222222',
+  activePrescriptions: [{
+    id: '55555555-5555-4555-8555-555555555555',
+    consultationId: '11111111-1111-4111-8111-111111111111',
+    doctorId: '33333333-3333-4333-8333-333333333333',
+    medicationName: 'Losartán',
+    dose: '50 mg',
+    frequency: 'Cada 24 horas',
+    duration: '30 días',
+    durationDays: 30,
+    instructions: 'Tomar en la mañana',
+    prescribedAt: '2026-11-20T15:10:00Z',
+    expiresAt: '2026-12-20T15:10:00Z',
+  }],
+  latestIndications: [{
+    consultationId: '11111111-1111-4111-8111-111111111111',
+    doctorId: '33333333-3333-4333-8333-333333333333',
+    indications: 'Controlar presión cada mañana',
+    finalizedAt: '2026-11-20T15:10:00Z',
+  }],
+  ...overrides,
+});
+
 test('consulta lista paginada y detalle por las rutas reales del Gateway', async () => {
   calls.length = 0;
   reply = { total: 1, page: 2, size: 5, items: [consultation()] };
@@ -68,6 +92,34 @@ test('rechaza estados, fechas, páginas y prescripciones inconsistentes', () => 
   assert.throws(
     () => parseConsultationPage({ total: 1, page: 3, size: 5, items: [consultation()] }, 2, 5),
     /página de atenciones inválida/,
+  );
+});
+
+test('consulta y valida el tratamiento activo del paciente', async () => {
+  calls.length = 0;
+  reply = treatment();
+  const result = await medicalCareApi.getPatientTreatment('22222222-2222-4222-8222-222222222222');
+  assert.equal(result.activePrescriptions[0].medicationName, 'Losartán');
+  assert.equal(result.latestIndications[0].indications, 'Controlar presión cada mañana');
+  assert.equal(calls[0].path, '/patients/22222222-2222-4222-8222-222222222222/treatment');
+});
+
+test('rechaza tratamientos ajenos, fechas inválidas y prescripciones duplicadas', async () => {
+  assert.throws(
+    () => parsePatientTreatment(treatment({ activePrescriptions: [
+      { ...treatment().activePrescriptions[0], expiresAt: 'mañana' },
+    ] })),
+    /prescripción activa inválida/,
+  );
+  const duplicated = treatment().activePrescriptions[0];
+  assert.throws(
+    () => parsePatientTreatment(treatment({ activePrescriptions: [duplicated, duplicated] })),
+    /duplicadas/,
+  );
+  reply = treatment({ patientId: 'otro-paciente' });
+  await assert.rejects(
+    medicalCareApi.getPatientTreatment('22222222-2222-4222-8222-222222222222'),
+    /tratamiento de otro paciente/,
   );
 });
 

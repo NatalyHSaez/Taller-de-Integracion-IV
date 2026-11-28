@@ -113,6 +113,17 @@ function RootNavigator() {
         />
 
         <Stack.Screen
+          name="tratamiento"
+          options={{
+            headerShown: true,
+            title: "Tratamiento activo",
+            header: () => (
+              <AppHeader back title="Tratamiento activo" subtitle="Medicamentos e indicaciones vigentes" />
+            ),
+          }}
+        />
+
+        <Stack.Screen
           name="notificaciones"
           options={{
             headerShown: true,

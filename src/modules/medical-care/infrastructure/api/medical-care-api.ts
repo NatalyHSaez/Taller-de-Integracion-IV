@@ -3,6 +3,7 @@ import { apiClient } from '../../../../core/infrastructure/http/api-client';
 import type {
   ConsultationPage,
   MedicalConsultation,
+  PatientTreatment,
   Prescription,
 } from '../../domain/consultation';
 
@@ -82,6 +83,50 @@ export function parseConsultationPage(raw: unknown, expectedPage: number, expect
   return { total: Number(raw.total), page: expectedPage, size: expectedSize, items };
 }
 
+export function parsePatientTreatment(raw: unknown): PatientTreatment {
+  if (!isRecord(raw) ||
+      !isNonEmptyString(raw.patientId) ||
+      !Array.isArray(raw.activePrescriptions) ||
+      !Array.isArray(raw.latestIndications)) {
+    throw invalidResponse('El servidor devolvió un tratamiento inválido.');
+  }
+
+  const activePrescriptions = raw.activePrescriptions.map((item) => {
+    if (!isRecord(item) ||
+        !isNonEmptyString(item.id) ||
+        !isNonEmptyString(item.consultationId) ||
+        !isNonEmptyString(item.doctorId) ||
+        !isNonEmptyString(item.medicationName) ||
+        !isNonEmptyString(item.dose) ||
+        !isNonEmptyString(item.frequency) ||
+        !isNullableString(item.duration) ||
+        !(item.durationDays === null || (Number.isSafeInteger(item.durationDays) && Number(item.durationDays) > 0)) ||
+        !isNullableString(item.instructions) ||
+        !isIsoDate(item.prescribedAt) ||
+        !(item.expiresAt === null || isIsoDate(item.expiresAt))) {
+      throw invalidResponse('El servidor devolvió una prescripción activa inválida.');
+    }
+    return item;
+  });
+
+  const latestIndications = raw.latestIndications.map((item) => {
+    if (!isRecord(item) ||
+        !isNonEmptyString(item.consultationId) ||
+        !isNonEmptyString(item.doctorId) ||
+        !isNonEmptyString(item.indications) ||
+        !isIsoDate(item.finalizedAt)) {
+      throw invalidResponse('El servidor devolvió una indicación clínica inválida.');
+    }
+    return item;
+  });
+
+  const prescriptionIds = new Set(activePrescriptions.map((item) => item.id));
+  if (prescriptionIds.size !== activePrescriptions.length) {
+    throw invalidResponse('El servidor devolvió prescripciones activas duplicadas.');
+  }
+  return { patientId: raw.patientId, activePrescriptions, latestIndications } as PatientTreatment;
+}
+
 export const medicalCareApi = {
   async getConsultations(patientId: string, page: number, size: number): Promise<ConsultationPage> {
     const raw = await apiClient.get<unknown>(
@@ -94,5 +139,14 @@ export const medicalCareApi = {
   async getConsultationDetail(consultationId: string): Promise<MedicalConsultation> {
     const raw = await apiClient.get<unknown>(`/consultations/${encodeURIComponent(consultationId)}`);
     return parseConsultation(raw);
+  },
+
+  async getPatientTreatment(patientId: string): Promise<PatientTreatment> {
+    const raw = await apiClient.get<unknown>(`/patients/${encodeURIComponent(patientId)}/treatment`);
+    const treatment = parsePatientTreatment(raw);
+    if (treatment.patientId !== patientId) {
+      throw invalidResponse('El servidor devolvió el tratamiento de otro paciente.');
+    }
+    return treatment;
   },
 };

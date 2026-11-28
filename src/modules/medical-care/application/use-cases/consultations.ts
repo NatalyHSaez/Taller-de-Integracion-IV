@@ -1,5 +1,5 @@
 import { normalizeApiError } from '../../../../core/domain/errors';
-import type { MedicalConsultation } from '../../domain/consultation';
+import type { MedicalConsultation, PatientTreatment } from '../../domain/consultation';
 import { medicalCareGateway, type MedicalCareGateway } from '../ports/medical-care-port';
 
 export type ConsultationErrorKind = 'session' | 'forbidden' | 'not_found' | 'network';
@@ -32,6 +32,7 @@ export type ConsultationsState = {
   pageSize: number;
   loaded: boolean;
   loading: boolean;
+  refreshing: boolean;
   loadingMore: boolean;
   error: ConsultationError | null;
   loadMoreError: string | null;
@@ -52,6 +53,7 @@ export function createConsultationsController(
     pageSize,
     loaded: false,
     loading: false,
+    refreshing: false,
     loadingMore: false,
     error: null,
     loadMoreError: null,
@@ -62,11 +64,13 @@ export function createConsultationsController(
     listeners.forEach((listener) => listener());
   };
 
-  async function loadFirst(): Promise<void> {
+  async function loadFirst(mode: 'initial' | 'refresh'): Promise<void> {
     const patientId = state.patientId;
     if (!patientId) return;
     const current = ++generation;
-    set({ items: [], doctorNames: {}, total: 0, page: 0, loaded: false, loading: true, error: null, loadMoreError: null });
+    set(mode === 'refresh'
+      ? { refreshing: true, error: null, loadMoreError: null }
+      : { items: [], doctorNames: {}, total: 0, page: 0, loaded: false, loading: true, refreshing: false, error: null, loadMoreError: null });
     try {
       const [page, doctors] = await Promise.all([
         gateway.getConsultations(patientId, 1, pageSize),
@@ -80,10 +84,16 @@ export function createConsultationsController(
         page: page.page,
         loaded: true,
         loading: false,
+        refreshing: false,
       });
     } catch (cause) {
       if (current !== generation || state.patientId !== patientId) return;
-      set({ items: [], doctorNames: {}, total: 0, page: 0, loaded: false, loading: false, error: classifyConsultationError(cause) });
+      const error = classifyConsultationError(cause);
+      if (mode === 'refresh' && state.loaded) {
+        set({ loading: false, refreshing: false, error });
+      } else {
+        set({ items: [], doctorNames: {}, total: 0, page: 0, loaded: false, loading: false, refreshing: false, error });
+      }
     }
   }
 
@@ -105,18 +115,19 @@ export function createConsultationsController(
         pageSize,
         loaded: false,
         loading: false,
+        refreshing: false,
         loadingMore: false,
         error: null,
         loadMoreError: null,
       };
       listeners.forEach((listener) => listener());
-      return patientId ? loadFirst() : Promise.resolve();
+      return patientId ? loadFirst('initial') : Promise.resolve();
     },
-    retry: loadFirst,
-    refresh: loadFirst,
+    retry: () => loadFirst('initial'),
+    refresh: () => loadFirst(state.loaded ? 'refresh' : 'initial'),
     async loadMore(): Promise<void> {
-      const { patientId, page, items, total, loading, loadingMore } = state;
-      if (!patientId || loading || loadingMore || items.length >= total) return;
+      const { patientId, page, items, total, loading, refreshing, loadingMore } = state;
+      if (!patientId || loading || refreshing || loadingMore || items.length >= total) return;
       const current = generation;
       const nextPage = page + 1;
       set({ loadingMore: true, loadMoreError: null });
@@ -180,6 +191,69 @@ export function createConsultationDetailController(gateway: MedicalCareGateway =
       return load();
     },
     retry: load,
+  };
+}
+
+export type TreatmentState = {
+  patientId: string | null;
+  treatment: PatientTreatment | null;
+  loading: boolean;
+  refreshing: boolean;
+  error: ConsultationError | null;
+};
+
+export function createTreatmentController(gateway: MedicalCareGateway = medicalCareGateway()) {
+  let generation = 0;
+  let state: TreatmentState = {
+    patientId: null,
+    treatment: null,
+    loading: false,
+    refreshing: false,
+    error: null,
+  };
+  const listeners = new Set<() => void>();
+  const set = (patch: Partial<TreatmentState>) => {
+    state = { ...state, ...patch };
+    listeners.forEach((listener) => listener());
+  };
+
+  async function load(mode: 'initial' | 'refresh'): Promise<void> {
+    const patientId = state.patientId;
+    if (!patientId) return;
+    const current = ++generation;
+    set(mode === 'refresh'
+      ? { refreshing: true, error: null }
+      : { treatment: null, loading: true, refreshing: false, error: null });
+    try {
+      const treatment = await gateway.getPatientTreatment(patientId);
+      if (current !== generation || state.patientId !== patientId) return;
+      set({ treatment, loading: false, refreshing: false, error: null });
+    } catch (cause) {
+      if (current !== generation || state.patientId !== patientId) return;
+      const error = classifyConsultationError(cause);
+      if (mode === 'refresh' && state.treatment) {
+        set({ loading: false, refreshing: false, error });
+      } else {
+        set({ treatment: null, loading: false, refreshing: false, error });
+      }
+    }
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setPatient(patientId: string | null): Promise<void> {
+      if (patientId === state.patientId) return Promise.resolve();
+      generation += 1;
+      state = { patientId, treatment: null, loading: false, refreshing: false, error: null };
+      listeners.forEach((listener) => listener());
+      return patientId ? load('initial') : Promise.resolve();
+    },
+    retry: () => load('initial'),
+    refresh: () => load(state.treatment ? 'refresh' : 'initial'),
   };
 }
 

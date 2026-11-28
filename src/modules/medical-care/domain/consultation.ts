@@ -39,3 +39,30 @@ export type MedicalProfessional = {
   fullName: string;
 };
 
+export type ActivePrescription = {
+  id: string;
+  consultationId: string;
+  doctorId: string;
+  medicationName: string;
+  dose: string;
+  frequency: string;
+  duration: string | null;
+  durationDays: number | null;
+  instructions: string | null;
+  prescribedAt: string;
+  expiresAt: string | null;
+};
+
+export type TreatmentIndication = {
+  consultationId: string;
+  doctorId: string;
+  indications: string;
+  finalizedAt: string;
+};
+
+export type PatientTreatment = {
+  patientId: string;
+  activePrescriptions: ActivePrescription[];
+  latestIndications: TreatmentIndication[];
+};
+
