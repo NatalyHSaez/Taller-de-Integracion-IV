@@ -113,6 +113,28 @@ function RootNavigator() {
         />
 
         <Stack.Screen
+          name="atencion/nueva"
+          options={{
+            headerShown: true,
+            title: "Nueva atención",
+            header: () => (
+              <AppHeader back title="Nueva atención" subtitle="Crea el borrador de la consulta" />
+            ),
+          }}
+        />
+
+        <Stack.Screen
+          name="atencion/[consultationId]/editar"
+          options={{
+            headerShown: true,
+            title: "Editar atención",
+            header: () => (
+              <AppHeader back title="Editar atención" subtitle="Datos clínicos y prescripciones" />
+            ),
+          }}
+        />
+
+        <Stack.Screen
           name="tratamiento"
           options={{
             headerShown: true,

@@ -2,9 +2,12 @@ import { ApiError } from '../../../../core/domain/errors';
 import { apiClient } from '../../../../core/infrastructure/http/api-client';
 import type {
   ConsultationPage,
+  CreateConsultationRequest,
   MedicalConsultation,
   PatientTreatment,
   Prescription,
+  SavePrescriptionsRequest,
+  UpdateConsultationRequest,
 } from '../../domain/consultation';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -148,5 +151,39 @@ export const medicalCareApi = {
       throw invalidResponse('El servidor devolvió el tratamiento de otro paciente.');
     }
     return treatment;
+  },
+
+  async createConsultation(body: CreateConsultationRequest): Promise<MedicalConsultation> {
+    const raw = await apiClient.post<unknown>('/consultations', body);
+    return parseConsultation(raw);
+  },
+
+  async updateConsultation(
+    consultationId: string,
+    body: UpdateConsultationRequest,
+  ): Promise<MedicalConsultation> {
+    const raw = await apiClient.put<unknown>(
+      `/consultations/${encodeURIComponent(consultationId)}`,
+      body,
+    );
+    return parseConsultation(raw);
+  },
+
+  async savePrescriptions(
+    consultationId: string,
+    body: SavePrescriptionsRequest,
+  ): Promise<MedicalConsultation> {
+    const raw = await apiClient.post<unknown>(
+      `/consultations/${encodeURIComponent(consultationId)}/prescriptions`,
+      body,
+    );
+    return parseConsultation(raw);
+  },
+
+  async finalizeConsultation(consultationId: string): Promise<MedicalConsultation> {
+    const raw = await apiClient.post<unknown>(
+      `/consultations/${encodeURIComponent(consultationId)}/finalize`,
+    );
+    return parseConsultation(raw);
   },
 };

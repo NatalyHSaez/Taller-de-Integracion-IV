@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const patientA = '11111111-1111-4111-8111-111111111111';
 const patientB = '22222222-2222-4222-8222-222222222222';
 const caregiver = { id: '33333333-3333-4333-8333-333333333333', fullName: 'Cuidador', email: 'cuidador@example.test', roles: ['CAREGIVER'] };
+const doctor = { id: '44444444-4444-4444-8444-444444444444', fullName: 'Doctora', email: 'doctora@example.test', roles: ['DOCTOR'], doctorStatus: 'VERIFIED' };
 const tokens = { accessToken: 'p5-token', refreshToken: 'p5-refresh', tokenType: 'bearer', expiresIn: 900 };
 const link = (id, codes = [], type = 'CAREGIVER') => ({
   patientId: id, relationshipId: `rel-${id}`, fullName: `Paciente ${id}`,
@@ -28,7 +29,7 @@ function begin(user = caregiver) {
   authSession.clear();
   demo.logout();
   authSession.startBackend(tokens, user);
-  demo.startBackendSession(user);
+  if (!user.roles.includes('DOCTOR')) demo.startBackendSession(user);
 }
 
 test('P5: permisos desconocidos no otorgan acceso ni escritura', () => {
@@ -62,6 +63,17 @@ test('P5: un cuidador sin vínculo autorizado no recibe pacientes ni permisos si
   assert.deepEqual(state.patients, []);
   assert.equal(state.selectedPatient, null);
   assert.deepEqual(state.permissions, { alerts: false, read: false, write: false, profile: false });
+});
+
+test('P5: un profesional carga y selecciona únicamente sus vínculos médicos', async () => {
+  begin(doctor);
+  request = async () => [link(patientA, [], 'DOCTOR'), link(patientB, ['MEASUREMENT_VIEW'])];
+  await appState.loadRealPatients();
+  const state = appState.snapshot();
+  assert.equal(state.user.role, 'doctor');
+  assert.deepEqual(state.patients.map((patient) => patient.id), [patientA]);
+  assert.equal(state.selectedPatient.id, patientA);
+  assert.deepEqual(state.permissions, { alerts: true, read: true, write: true, profile: true });
 });
 
 test('P5: los permisos del vínculo seleccionado no se mezclan con otro paciente', async () => {

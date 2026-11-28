@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,6 +28,13 @@ export default function MedicalCareScreen() {
   useEffect(() => {
     void controller.setPatient(patientId);
   }, [controller, patientId]);
+
+  useFocusEffect(useCallback(() => {
+    const current = controller.getState();
+    if (patientId && current.patientId === patientId && current.loaded) {
+      void controller.refresh();
+    }
+  }, [controller, patientId]));
 
   return (
     <ThemedView style={styles.screen}>
@@ -63,6 +70,19 @@ export default function MedicalCareScreen() {
                 {patientName ? `Historial clínico de ${patientName}.` : 'Consulta el historial clínico del paciente seleccionado.'}
               </ThemedText>
             </View>
+            {patientId && user?.role === 'doctor' && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Crear nueva atención"
+                onPress={() => router.push('/atencion/nueva' as unknown as Href)}
+                style={({ pressed }) => [styles.newCare, { backgroundColor: theme.primary }, pressed && styles.pressed]}
+              >
+                <MaterialCommunityIcons name="plus-circle-outline" size={22} color={theme.onPrimary} />
+                <ThemedText lightColor={theme.onPrimary} darkColor={theme.onPrimary} style={styles.newCareText}>
+                  Nueva atención
+                </ThemedText>
+              </Pressable>
+            )}
             {patientId && (
               <Pressable
                 accessibilityRole="button"
@@ -79,7 +99,7 @@ export default function MedicalCareScreen() {
                 </View>
                 <View style={styles.treatmentCopy}>
                   <ThemedText style={styles.treatmentTitle}>Tratamiento activo</ThemedText>
-                  <ThemedText style={[styles.treatmentText, { color: theme.mutedText }]}>Revisa tus medicamentos e indicaciones vigentes.</ThemedText>
+                  <ThemedText style={[styles.treatmentText, { color: theme.mutedText }]}>Revisa medicamentos e indicaciones vigentes.</ThemedText>
                 </View>
                 <MaterialCommunityIcons name="chevron-right" size={23} color={theme.primary} />
               </Pressable>
@@ -197,6 +217,8 @@ const styles = StyleSheet.create({
   treatmentCopy: { flex: 1 },
   treatmentTitle: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
   treatmentText: { fontSize: 13, lineHeight: 18 },
+  newCare: { alignItems: 'center', borderRadius: 12, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 48, paddingHorizontal: 18 },
+  newCareText: { fontSize: 15, fontWeight: '800' },
   inlineError: { fontSize: 14, lineHeight: 20 },
   refresh: { alignItems: 'center', borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 6, minHeight: 40, paddingHorizontal: 12 },
   refreshText: { fontSize: 14, fontWeight: '700' },

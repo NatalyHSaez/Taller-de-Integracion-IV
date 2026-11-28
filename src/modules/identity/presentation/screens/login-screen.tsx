@@ -71,7 +71,7 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
       }
 
       setPassword("");
-      router.replace(state.user?.role === "doctor" ? "/perfil" : "/(tabs)");
+      router.replace(state.user?.role === "doctor" ? "/(auth)/select-patient" : "/(tabs)");
     } catch (cause) {
       setError(loginErrorMessage(cause));
     } finally {

@@ -10,6 +10,14 @@ mockModule('src/core/infrastructure/http/api-client.ts', {
       calls.push({ path, options });
       return typeof reply === 'function' ? reply(path, options) : reply;
     },
+    post: async (path, body) => {
+      calls.push({ method: 'POST', path, body });
+      return typeof reply === 'function' ? reply(path, body) : reply;
+    },
+    put: async (path, body) => {
+      calls.push({ method: 'PUT', path, body });
+      return typeof reply === 'function' ? reply(path, body) : reply;
+    },
   },
 });
 const { medicalCareApi, parseConsultation, parseConsultationPage, parsePatientTreatment } = projectRequire(
@@ -81,6 +89,49 @@ test('consulta lista paginada y detalle por las rutas reales del Gateway', async
   const detail = await medicalCareApi.getConsultationDetail('consulta/extraña');
   assert.equal(detail.prescriptions[0].medicationName, 'Losartán');
   assert.equal(calls[1].path, '/consultations/consulta%2Fextra%C3%B1a');
+});
+
+test('crea, edita, prescribe y finaliza por los endpoints reales', async () => {
+  calls.length = 0;
+  reply = consultation({ status: 'DRAFT', finalizedAt: null });
+  const createBody = {
+    patientId: '22222222-2222-4222-8222-222222222222',
+    reason: 'Control clínico',
+    occurredAt: '2026-11-28T14:30:00Z',
+  };
+  await medicalCareApi.createConsultation(createBody);
+  assert.deepEqual(calls[0], { method: 'POST', path: '/consultations', body: createBody });
+
+  const updateBody = {
+    reason: 'Control clínico',
+    occurredAt: '2026-11-28T14:30:00Z',
+    clinicalImpression: 'Evolución estable',
+    observations: null,
+    indications: 'Continuar controles',
+  };
+  await medicalCareApi.updateConsultation('consulta/extraña', updateBody);
+  assert.deepEqual(calls[1], {
+    method: 'PUT', path: '/consultations/consulta%2Fextra%C3%B1a', body: updateBody,
+  });
+
+  const prescriptionsBody = {
+    prescriptions: [{
+      medicationName: 'Losartán', dose: '50 mg', frequency: 'Cada 24 horas',
+      duration: '30 días', instructions: 'Tomar en la mañana',
+    }],
+    indications: 'Control diario',
+  };
+  await medicalCareApi.savePrescriptions('c1', prescriptionsBody);
+  assert.deepEqual(calls[2], {
+    method: 'POST', path: '/consultations/c1/prescriptions', body: prescriptionsBody,
+  });
+
+  reply = consultation();
+  const finalized = await medicalCareApi.finalizeConsultation('c1');
+  assert.equal(finalized.status, 'FINALIZED');
+  assert.deepEqual(calls[3], {
+    method: 'POST', path: '/consultations/c1/finalize', body: undefined,
+  });
 });
 
 test('rechaza estados, fechas, páginas y prescripciones inconsistentes', () => {

@@ -39,9 +39,9 @@ export function AccessBoundary({ children }: PropsWithChildren) {
    */
   if (user && isAuthRoute && !isSelectPatient) {
     return <Redirect href={
-      user.role === 'doctor'
-        ? '/perfil'
-        : selectedPatient
+      selectedPatient
+        ? '/(tabs)'
+        : user.role === 'patient'
           ? '/(tabs)'
           : '/(auth)/select-patient'
     } />;
@@ -93,15 +93,11 @@ export function AccessBoundary({ children }: PropsWithChildren) {
     const alertPage = path === "/alertas";
 
     const profilePage = path === '/paciente-vinculado';
-    const unavailablePage =
-      path.startsWith("/documentos") || path === "/atencion";
-
     if (
       (readPage && !permissions.read) ||
       (path === "/registrar-medicion" && !permissions.write) ||
       (alertPage && !permissions.alerts) ||
-      (profilePage && !permissions.profile) ||
-      unavailablePage
+      (profilePage && !permissions.profile)
     ) {
       return (
         <FlowPage title="Acceso limitado">

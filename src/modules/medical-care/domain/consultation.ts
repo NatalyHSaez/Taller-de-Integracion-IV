@@ -66,3 +66,31 @@ export type PatientTreatment = {
   latestIndications: TreatmentIndication[];
 };
 
+export type CreateConsultationRequest = {
+  patientId: string;
+  reason: string;
+  occurredAt: string;
+};
+
+export type UpdateConsultationRequest = {
+  reason: string;
+  occurredAt: string;
+  clinicalImpression: string | null;
+  observations: string | null;
+  indications: string | null;
+};
+
+export type PrescriptionRequest = {
+  medicationName: string;
+  dose: string;
+  frequency: string;
+  duration: string | null;
+  durationDays?: number | null;
+  instructions: string | null;
+};
+
+export type SavePrescriptionsRequest = {
+  prescriptions: PrescriptionRequest[];
+  indications: string | null;
+};
+

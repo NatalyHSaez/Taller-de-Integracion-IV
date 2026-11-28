@@ -1,11 +1,12 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { createConsultationDetailController } from '../../application/use-cases/consultations';
 import type { Prescription } from '../../domain/consultation';
+import { useAppState } from '../../../../core/presentation/session/use-app-state';
 import { ConsultationStatusBadge, formatConsultationDate } from '../components/consultation-card';
 import { ThemedText } from '../../../../shared/presentation/components/themed-text';
 import { ThemedView } from '../../../../shared/presentation/components/themed-view';
@@ -13,6 +14,7 @@ import { useColorScheme } from '../../../../shared/presentation/hooks/use-color-
 import { Colors, type AppTheme } from '../../../../shared/presentation/theme';
 
 export default function ConsultationDetailScreen() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ consultationId?: string | string[] }>();
   const consultationId = Array.isArray(params.consultationId) ? params.consultationId[0] : params.consultationId;
   const insets = useSafeAreaInsets();
@@ -20,6 +22,7 @@ export default function ConsultationDetailScreen() {
   const theme = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
   const controller = useMemo(() => createConsultationDetailController(), []);
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
+  const { user } = useAppState();
 
   useEffect(() => {
     if (consultationId) void controller.open(consultationId);
@@ -58,6 +61,23 @@ export default function ConsultationDetailScreen() {
             <ConsultationStatusBadge status={consultation.status} />
           </View>
         </View>
+
+        {user?.role === 'doctor' && consultation.status === 'DRAFT' && consultation.doctorId === user.id && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Editar atención"
+            onPress={() => router.push({
+              pathname: '/atencion/[consultationId]/editar',
+              params: { consultationId: consultation.id },
+            } as unknown as Href)}
+            style={({ pressed }) => [styles.editButton, { backgroundColor: theme.primary }, pressed && styles.pressed]}
+          >
+            <MaterialCommunityIcons name="file-document-edit-outline" size={21} color={theme.onPrimary} />
+            <ThemedText lightColor={theme.onPrimary} darkColor={theme.onPrimary} style={styles.editButtonText}>
+              Editar atención
+            </ThemedText>
+          </Pressable>
+        )}
 
         <DetailSection title="Motivo" value={consultation.reason} theme={theme} icon="clipboard-text-outline" />
         <DetailSection title="Impresión clínica" value={consultation.clinicalImpression} theme={theme} icon="text-box-search-outline" />
@@ -146,6 +166,8 @@ const styles = StyleSheet.create({
   summaryTop: { alignItems: 'center', flexDirection: 'row', gap: 11 },
   icon: { alignItems: 'center', borderRadius: 13, height: 50, justifyContent: 'center', width: 50 },
   summaryCopy: { flex: 1, minWidth: 0 },
+  editButton: { alignItems: 'center', borderRadius: 12, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 48, paddingHorizontal: 18 },
+  editButtonText: { fontSize: 15, fontWeight: '800' },
   date: { fontSize: 17, fontWeight: '800', lineHeight: 23 },
   doctor: { fontSize: 14, lineHeight: 20 },
   section: { gap: 9 },

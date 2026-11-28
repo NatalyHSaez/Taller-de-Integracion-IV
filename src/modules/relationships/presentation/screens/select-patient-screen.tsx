@@ -24,9 +24,11 @@ export default function SelectPatient() {
   const { user, patients, selectPatient, sessionMode } = useAppState();
   const { setUser } = useAuth();
 
-  const isBackendCaregiver = sessionMode === 'backend' && user?.source === 'backend' && user.role === 'caregiver';
+  const isBackendLinkedUser = sessionMode === 'backend' && user?.source === 'backend' &&
+    (user.role === 'caregiver' || user.role === 'doctor');
+  const isDoctor = user?.role === 'doctor';
   const userId = user?.id;
-  const scope = isBackendCaregiver ? `${authSession.generation()}:${userId ?? ''}` : '';
+  const scope = isBackendLinkedUser ? `${authSession.generation()}:${userId ?? ''}` : '';
   const [loadState, setLoadState] = useState<PatientsLoadState>({
     scope: '', loading: false, loaded: false, error: null,
   });
@@ -41,7 +43,7 @@ export default function SelectPatient() {
 
   // Esta carga usa la API real de main. No depende de campos ausentes en useAppState.
   const reloadPatients = useCallback(async (): Promise<void> => {
-    if (!isBackendCaregiver) return;
+    if (!isBackendLinkedUser) return;
     const serial = ++requestSerial.current;
     setLoadState({ scope, loading: true, loaded: false, error: null });
     try {
@@ -57,7 +59,7 @@ export default function SelectPatient() {
         });
       }
     }
-  }, [isBackendCaregiver, scope, userId]);
+  }, [isBackendLinkedUser, scope, userId]);
 
   useEffect(() => {
     let active = true;
@@ -74,9 +76,9 @@ export default function SelectPatient() {
   if (!user) return <Redirect href="/(auth)/login" />;
   if (user.role === 'patient') return <Redirect href="/(tabs)" />;
 
-  const loading = isBackendCaregiver && (loadState.scope !== scope || loadState.loading);
-  const loadError = isBackendCaregiver && loadState.scope === scope ? loadState.error : null;
-  const patientsLoaded = isBackendCaregiver && loadState.scope === scope && loadState.loaded;
+  const loading = isBackendLinkedUser && (loadState.scope !== scope || loadState.loading);
+  const loadError = isBackendLinkedUser && loadState.scope === scope ? loadState.error : null;
+  const patientsLoaded = isBackendLinkedUser && loadState.scope === scope && loadState.loaded;
   const linkedConfirmation = user.source === 'backend' && confirmation.userId === user.id
     ? confirmation.value
     : null;
@@ -135,8 +137,10 @@ export default function SelectPatient() {
     <FlowPage
       title={loading && patients.length === 0
         ? 'Consultando tus pacientes…'
-        : patients.length > 0 ? '¿A quién acompañas hoy?' : 'Aún no tienes pacientes vinculados'}
-      subtitle={`Hola, ${user.name}. Solo puedes acceder a vínculos aprobados.`}>
+        : patients.length > 0
+          ? isDoctor ? '¿A qué paciente atenderás?' : '¿A quién acompañas hoy?'
+          : 'Aún no tienes pacientes vinculados'}
+      subtitle={`Hola, ${user.name}. Solo puedes acceder a vínculos aprobados para tu rol.`}>
 
       {linkedConfirmation && (
         <Card>
@@ -152,7 +156,7 @@ export default function SelectPatient() {
         </Card>
       )}
 
-      {isBackendCaregiver && (
+      {isBackendLinkedUser && (
         <>
           {loading && <Copy>Actualizando relaciones y permisos desde el servidor…</Copy>}
           {!!loadError && <Card><Copy>{loadError}</Copy></Card>}
@@ -162,7 +166,7 @@ export default function SelectPatient() {
           <Action
             secondary
             disabled={loading || Boolean(selecting) || loggingOut}
-            label={loading ? 'Actualizando pacientes…' : 'Actualizar mis pacientes'}
+            label={loading ? 'Actualizando pacientes…' : 'Actualizar pacientes vinculados'}
             onPress={() => void reloadPatients()}
           />
         </>
@@ -174,11 +178,13 @@ export default function SelectPatient() {
         <Card key={patient.id}>
           <Copy>{patient.name}</Copy>
           <Action
-            label={selecting === patient.id ? 'Verificando vínculo…' : 'Acompañar a este paciente'}
+            label={selecting === patient.id
+              ? 'Verificando vínculo…'
+              : isDoctor ? 'Atender a este paciente' : 'Acompañar a este paciente'}
             disabled={loading || Boolean(selecting) || loggingOut}
             onPress={() => void choose(patient.id)}
           />
-          {isBackendCaregiver && (
+          {isBackendLinkedUser && !isDoctor && (
             <LeavePatientAction
               patientId={patient.id}
               patientName={patient.name}
@@ -193,7 +199,7 @@ export default function SelectPatient() {
         disabled={loggingOut}
         onPress={() => router.push('/invitacion')}
       />
-      {isBackendCaregiver && patientsLoaded && patients.length === 0 && (
+      {isBackendLinkedUser && patientsLoaded && patients.length === 0 && (
         <Action secondary label="Ir a mi perfil" onPress={() => router.replace('/perfil')} />
       )}
       <Action
