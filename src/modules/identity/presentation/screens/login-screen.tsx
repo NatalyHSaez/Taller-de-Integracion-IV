@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -71,7 +71,7 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
       }
 
       setPassword("");
-      router.replace(state.user?.role === "doctor" ? "/(auth)/select-patient" : "/(tabs)");
+      router.replace((state.user?.role === "doctor" ? "/mis-pacientes" : "/(tabs)") as Href);
     } catch (cause) {
       setError(loginErrorMessage(cause));
     } finally {

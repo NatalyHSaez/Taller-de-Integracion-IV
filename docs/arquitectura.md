@@ -23,6 +23,7 @@ src/
     evaluation/              ↔ clínico
     notifications/           ↔ notificaciones
     dashboard/               Inicio: combina datos de varios módulos (sin microservicio propio)
+    doctor-patients/         Panel médico: agrega pacientes, ficha, condiciones y alertas
     medical-care/            Atención médica y documentos (sin datos simulados)
   shared/presentation/       Componentes de UI, tema y hooks visuales comunes
 composition/configure/        Registro de dependencias
@@ -43,6 +44,7 @@ scripts/check-architecture.cjs   Verifica las reglas de este documento (npm run 
 | `monitoring`    | clínico         | `/patients/{id}/readings`, `/patients/{id}/measurements`, `/clinical-parameters`, `/health-conditions`, `/parameter-limits` |
 | `evaluation`    | clínico         | `/patients/{id}/alerts`                   |
 | `notifications` | notificaciones  | `/notifications`                                                                    |
+| `doctor-patients` | acceso + clínico | `/me/patients`, `/patients/{id}`, `/patients/{id}/conditions`, `/patients/{id}/alerts?status=OPEN` |
 | `medical-care`  | clínico         | `/patients/{id}/consultations`, `/consultations`, `/consultations/{id}`, `/consultations/{id}/prescriptions`, `/consultations/{id}/finalize`, `/patients/{id}/treatment`; documentos móviles pendientes |
 
 ## Las cuatro capas de cada módulo
@@ -120,6 +122,6 @@ externos y la corrección del comportamiento del backend requieren otras verific
 
 `composition/configure/` conecta los puertos de sesión, identidad, relaciones, seguimiento, notificaciones y dashboard con adaptadores reales. Las rutas especiales de login, alertas y configuración delegan en `composition/routes/`. Monitoring contiene los contratos de registro y catálogo y el DTO de lectura. Core mantiene los contratos transversales y una única clase de error. Las fixtures históricas no se importan desde producción.
 
-El backend conserva el Gateway y cuatro microservicios: acceso (identidad y relaciones), clínico (seguimiento, evaluación y atención médica), notificaciones y auditoría. Dashboard combina datos de otros módulos y no tiene microservicio propio. El módulo medical-care consulta el listado paginado, el detalle de atenciones y el tratamiento activo; además permite a profesionales verificados crear borradores, editar sus datos clínicos, reemplazar prescripciones y finalizar atenciones. No sustituye respuestas del backend con datos simulados. Las rutas móviles de documentos muestran indisponibilidad hasta que se complete y valide esa integración. Las condiciones asignadas se consultan en modo de solo lectura, con permisos vigentes y sin caché clínica. Push sigue pendiente.
+El backend conserva el Gateway y cuatro microservicios: acceso (identidad y relaciones), clínico (seguimiento, evaluación y atención médica), notificaciones y auditoría. Dashboard combina datos de otros módulos y no tiene microservicio propio. El módulo doctor-patients agrega para el profesional sus vínculos médicos, datos básicos, condiciones activas y cantidad de alertas abiertas, manteniendo cada resumen aislado por paciente. El módulo medical-care consulta el listado paginado, el detalle de atenciones y el tratamiento activo; además permite a profesionales verificados crear borradores, editar sus datos clínicos, reemplazar prescripciones y finalizar atenciones. No sustituye respuestas del backend con datos simulados. Las rutas móviles de documentos muestran indisponibilidad hasta que se complete y valide esa integración. Las condiciones asignadas se consultan en modo de solo lectura, con permisos vigentes y sin caché clínica. Push sigue pendiente.
 
 La validación estática no reemplaza las pruebas contra el servidor real. Ejecutar `npm run check:arch`, `npm test` y `npx tsc --noEmit` antes de cerrar cambios.

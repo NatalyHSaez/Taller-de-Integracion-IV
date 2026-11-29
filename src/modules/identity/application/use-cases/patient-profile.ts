@@ -68,7 +68,7 @@ export function classifyPatientProfileError(error: unknown): PatientProfileError
   };
 }
 
-/** Paciente cuya ficha se muestra: el propio paciente o el seleccionado por el cuidador. */
+/** Paciente cuya ficha se muestra: el propio paciente o el seleccionado por un vínculo activo. */
 export function resolveProfilePatientId(input: {
   isBackend: boolean;
   roles: readonly string[] | undefined;
@@ -77,7 +77,9 @@ export function resolveProfilePatientId(input: {
 }): string | null {
   if (!input.isBackend) return null;
   if (input.roles?.includes('PATIENT')) return input.userId ?? null;
-  if (input.roles?.includes('CAREGIVER')) return input.selectedPatientId ?? null;
+  if (input.roles?.includes('CAREGIVER') || input.roles?.includes('DOCTOR')) {
+    return input.selectedPatientId ?? null;
+  }
   return null;
 }
 

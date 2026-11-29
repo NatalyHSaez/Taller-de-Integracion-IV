@@ -5,6 +5,7 @@ import '@/composition/configure/configure-relationships';
 import '@/composition/configure/configure-identity';
 import '@/composition/configure/configure-app-state';
 import '@/composition/configure/configure-medical-care';
+import '@/composition/configure/configure-doctor-patients';
 import { AccessBoundary } from "@/src/modules/identity/presentation/components/access-boundary";
 import { AppHeader } from "@/src/modules/dashboard/presentation/components/app-header";
 import { Colors } from "@/src/shared/presentation/theme";
@@ -76,6 +77,17 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
 
         <Stack.Screen name="(tabs)" />
+
+        <Stack.Screen
+          name="mis-pacientes"
+          options={{
+            headerShown: true,
+            title: "Mis pacientes",
+            header: () => (
+              <AppHeader title="Mis pacientes" subtitle="Resumen clínico de tus pacientes" />
+            ),
+          }}
+        />
 
         <Stack.Screen
           name="registrar-medicion"

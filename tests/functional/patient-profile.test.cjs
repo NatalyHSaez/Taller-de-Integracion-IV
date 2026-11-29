@@ -27,10 +27,11 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-test('el paciente activo: el propio paciente o el seleccionado por el cuidador', () => {
+test('el paciente activo: el propio paciente o el seleccionado por un vínculo', () => {
   assert.equal(resolveProfilePatientId({ isBackend: true, roles: ['PATIENT'], userId: 'yo', selectedPatientId: 'otro' }), 'yo');
   assert.equal(resolveProfilePatientId({ isBackend: true, roles: ['CAREGIVER'], userId: 'cui', selectedPatientId: 'pia' }), 'pia');
   assert.equal(resolveProfilePatientId({ isBackend: true, roles: ['CAREGIVER'], userId: 'cui', selectedPatientId: null }), null);
+  assert.equal(resolveProfilePatientId({ isBackend: true, roles: ['DOCTOR'], userId: 'doc', selectedPatientId: 'pia' }), 'pia');
   assert.equal(resolveProfilePatientId({ isBackend: false, roles: ['PATIENT'], userId: 'yo', selectedPatientId: 'x' }), null);
 });
 

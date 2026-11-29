@@ -1,4 +1,4 @@
-import { Redirect, usePathname, useRouter, useSegments } from "expo-router";
+import { Redirect, usePathname, useRouter, useSegments, type Href } from "expo-router";
 import type { PropsWithChildren } from "react";
 
 import { useAppState } from "@/src/core/presentation/session/use-app-state";
@@ -38,13 +38,15 @@ export function AccessBoundary({ children }: PropsWithChildren) {
    * por ella.
    */
   if (user && isAuthRoute && !isSelectPatient) {
-    return <Redirect href={
-      selectedPatient
-        ? '/(tabs)'
-        : user.role === 'patient'
+    return <Redirect href={(
+      user.role === 'doctor'
+        ? '/mis-pacientes'
+        : selectedPatient
           ? '/(tabs)'
-          : '/(auth)/select-patient'
-    } />;
+          : user.role === 'patient'
+            ? '/(tabs)'
+            : '/(auth)/select-patient'
+    ) as Href} />;
   }
 
   /*
@@ -65,7 +67,7 @@ export function AccessBoundary({ children }: PropsWithChildren) {
 
   const canAccessWithoutPatient =
     isRealPatient ||
-    (isRealDoctor && (path === "/" || path === "/menu" || path === "/configuracion")) ||
+    (isRealDoctor && (path === "/" || path === "/menu" || path === "/configuracion" || path === "/mis-pacientes")) ||
     (isRealCaregiver &&
       (path === "/" ||
         path === "/menu" ||
