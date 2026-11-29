@@ -15,12 +15,10 @@ import { BrandColors, Colors, StatusColors } from '@/src/shared/presentation/the
 import { useClinicalParameters } from '@/src/modules/monitoring/presentation/hooks/use-clinical-parameters';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { useHealthConditions } from '@/src/modules/monitoring/presentation/hooks/use-health-conditions';
-import type { ClinicalParameterCatalog } from '@/src/modules/monitoring/application/clinical-parameters';
-import {
-  ASSIGNED_CONDITIONS_API_AVAILABLE,
-  type HealthProgram,
-} from '@/src/modules/monitoring/application/health-conditions';
-import type { ClinicalParameterCode } from '@/src/core/infrastructure/http/dto';
+import type { ClinicalParameterCatalog } from '@/src/modules/monitoring/application/use-cases/clinical-parameters';
+import type { HealthProgram } from '@/src/modules/monitoring/application/use-cases/health-conditions';
+import type { ClinicalParameterCode } from '@/src/modules/monitoring/domain/contracts';
+import { PatientConditionsPanel } from '@/src/modules/monitoring/presentation/components/patient-conditions-panel';
 
 type Theme = (typeof Colors)['light'] | (typeof Colors)['dark'];
 
@@ -211,25 +209,7 @@ function ProgramCard({
  * No inventa datos: mientras no exista la API, solo lo explica.
  */
 function AssignedConditionsSection({ theme }: { theme: Theme }) {
-  if (!ASSIGNED_CONDITIONS_API_AVAILABLE) {
-    return (
-      <View
-        style={[styles.card, styles.placeholder, { borderColor: theme.border }]}
-        accessible
-        accessibilityLabel="Programas asignados: información aún no disponible">
-        <MaterialCommunityIcons name="account-clock-outline" size={28} color={theme.icon} />
-        <ThemedText style={styles.placeholderTitle}>Aún no disponible</ThemedText>
-        <ThemedText style={[styles.muted, { color: theme.mutedText }]}>
-          El catálogo de arriba no informa qué programas tiene asignados cada paciente. Esa
-          información se mostrará aquí cuando el servicio la entregue; para conocerla, consulta
-          con tu equipo de salud.
-        </ThemedText>
-      </View>
-    );
-  }
-
-  // Cuando exista la API de condiciones asignadas, su lista se renderiza aquí.
-  return null;
+  return <PatientConditionsPanel />;
 }
 
 function Notice({

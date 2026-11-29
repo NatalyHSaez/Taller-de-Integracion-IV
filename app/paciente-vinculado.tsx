@@ -1,3 +1,4 @@
+import { PatientConditionsPanel } from '@/src/modules/monitoring/presentation/components/patient-conditions-panel';
 import { HealthInformation } from '@/src/modules/monitoring/presentation/components/health-information';
 import { ThemedText } from '@/src/shared/presentation/components/themed-text';
 import { ThemedView } from '@/src/shared/presentation/components/themed-view';
@@ -582,10 +583,7 @@ export default function LinkedPatientScreen() {
           ]}
         >
           {isRealSession ? (
-            <ThemedText style={{ color: theme.mutedText }}>
-              La información de enfermedades y medicamentos
-              todavía no está disponible desde el backend.
-            </ThemedText>
+            <PatientConditionsPanel compact />
           ) : (
             <HealthInformation />
           )}
