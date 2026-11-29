@@ -1,5 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Image } from 'expo-image';
+import { PdfViewer } from '@/src/modules/care/presentation/components/pdf-viewer';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { useEffect, useState } from 'react';
@@ -41,11 +42,13 @@ function documentFromParams(params: Partial<DetailParams>): ClinicalDocument | n
 
 function fileErrorMessage(cause: unknown): string {
   const error = normalizeApiError(cause);
-  if (error.status === 403) return 'No tienes acceso a este documento.';
+  if (error.status === 401) return 'Tu sesión expiró. Vuelve a iniciar sesión.';
+  if (error.status === 403) return 'No tienes permiso para ver este documento.';
+  if (error.status === 404) return 'Documento no encontrado.';
   return getApiErrorMessage(cause, 'No se pudo abrir el documento.');
 }
 
-type FileState = { status: 'loading' } | { status: 'ready'; uri: string } | { status: 'error'; message: string };
+type FileState = { status: 'loading'; progress: number } | { status: 'ready'; uri: string } | { status: 'error'; message: string };
 
 export default function DocumentoDetalleScreen() {
   const params = useLocalSearchParams<DetailParams>();
@@ -56,7 +59,7 @@ export default function DocumentoDetalleScreen() {
   const document = documentFromParams(params);
   const back = () => router.replace('/documentos');
 
-  const [file, setFile] = useState<FileState>({ status: 'loading' });
+  const [file, setFile] = useState<FileState>({ status: 'loading', progress: 0 });
   const [attempt, setAttempt] = useState(0);
 
   const documentId = document?.id;
@@ -66,8 +69,10 @@ export default function DocumentoDetalleScreen() {
   useEffect(() => {
     if (!isBackend || !documentId || !documentName) return;
     let active = true;
-    setFile({ status: 'loading' });
-    fetchDocumentFile(documentId, documentName)
+    setFile({ status: 'loading', progress: 0 });
+    fetchDocumentFile(documentId, documentName, (progress) => {
+      if (active) setFile({ status: 'loading', progress });
+    })
       .then((uri) => {
         if (active) setFile({ status: 'ready', uri });
       })
@@ -166,7 +171,12 @@ function RealViewer({
     return (
       <View style={[styles.viewer, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
         <ActivityIndicator color={theme.primary} />
-        <Text style={[styles.viewerText, { color: theme.mutedText }]}>Descargando documento…</Text>
+        <Text style={[styles.viewerText, { color: theme.mutedText }]}>
+          {file.progress > 0 ? `Descargando… ${Math.round(file.progress * 100)}%` : 'Descargando documento…'}
+        </Text>
+        <View style={[styles.progressTrack, { backgroundColor: theme.border }]}>
+          <View style={[styles.progressFill, { backgroundColor: theme.primary, width: `${Math.round(file.progress * 100)}%` }]} />
+        </View>
       </View>
     );
   }
@@ -184,21 +194,24 @@ function RealViewer({
 
   if (document.mimeType === 'application/pdf') {
     return (
-      <View style={[styles.viewer, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
-        <View style={[styles.viewerIcon, { backgroundColor: theme.primarySoft }]}>
-          <MaterialCommunityIcons name="file-pdf-box" size={30} color={theme.primary} />
-        </View>
-        <Text style={[styles.viewerText, { color: theme.mutedText }]}>
-          El PDF se abre con la aplicación de PDF de tu teléfono.
-        </Text>
-        <ActionButton label="Abrir PDF" icon="open-in-new" onPress={onOpen} />
+      <View style={styles.imageBlock}>
+        <PdfViewer uri={file.uri} style={styles.pdf} />
+        <ActionButton label="Compartir o guardar" icon="share-variant-outline" onPress={onOpen} />
       </View>
     );
   }
 
   return (
     <View style={styles.imageBlock}>
-      <Image source={{ uri: file.uri }} contentFit="contain" style={styles.image} accessibilityLabel={document.fileName} />
+      <ScrollView
+        style={styles.image}
+        maximumZoomScale={4}
+        minimumZoomScale={1}
+        centerContent
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}>
+        <Image source={{ uri: file.uri }} contentFit="contain" style={styles.zoomImage} accessibilityLabel={document.fileName} />
+      </ScrollView>
       <ActionButton label="Abrir o guardar" icon="share-variant-outline" onPress={onOpen} />
     </View>
   );
@@ -252,6 +265,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center', minHeight: 50, paddingHorizontal: 18,
   },
   primaryButtonText: { color: BrandColors.onPrimary, fontSize: 16, fontWeight: '700' },
+  pdf: { backgroundColor: BrandColors.overlaySubtle, borderRadius: 16, height: 460, width: '100%' },
+  zoomImage: { height: 380, width: '100%' },
+  progressTrack: { alignSelf: 'stretch', borderRadius: 3, height: 6, overflow: 'hidden' },
+  progressFill: { height: 6 },
   button: { alignItems: 'center', borderRadius: 12, borderWidth: 1.5, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 50 },
   buttonText: { fontSize: 16, fontWeight: '700' },
 });

@@ -6,6 +6,7 @@
  * La paginación se hace en la app: el backend no recibe page/size. Cuando el backend pagine,
  * solo cambia este archivo.
  */
+import { API_V1_URL } from '@/src/core/infrastructure/config/api-config';
 import { apiClient } from '@/src/core/infrastructure/http/api-client';
 import type { PatientDocumentResponse } from '@/src/core/infrastructure/http/dto';
 
@@ -41,10 +42,13 @@ export async function getDocuments(patientId: string, page = 1, size = 20): Prom
   };
 }
 
-/** Bytes del archivo. El backend exige sesión y el médico/paciente con acceso. */
-export async function downloadDocument(documentId: string): Promise<ArrayBuffer> {
-  return apiClient.get<ArrayBuffer>(`/documents/${encodeURIComponent(documentId)}/download`, {
-    responseType: 'binary',
-    headers: { Accept: '*/*' },
-  });
+/**
+ * URL absoluta de la descarga. No es un enlace público: hay que enviar el token
+ * (Authorization) o el backend responde 401. La descarga la hace document-file.ts.
+ */
+export function documentDownloadUrl(documentId: string): string {
+  if (!API_V1_URL) {
+    throw new Error('La URL del API Gateway no está configurada.');
+  }
+  return `${API_V1_URL}/documents/${encodeURIComponent(documentId)}/download`;
 }
