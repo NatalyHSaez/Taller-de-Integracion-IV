@@ -59,7 +59,7 @@ async function loadRealPatients(): Promise<void> {
 
   const user = authSession.user();
 
-  if (!user || !user.roles.includes('CAREGIVER')) {
+  if (!user || !(user.roles.includes('CAREGIVER') || user.roles.includes('DOCTOR'))) {
     return;
   }
 
@@ -128,16 +128,20 @@ function toPatient(patient: ReturnType<typeof demo.patient>): GlobalPatient | nu
 
 function deriveState(): GlobalAppState {
   const account = demo.user();
-  const sessionMode = account ? authSession.mode() ?? 'mock' : null;
+  // El médico no tiene cuenta en demo-store: su sesión se identifica por authSession.
+  const sessionMode = account || authSession.user() ? authSession.mode() ?? 'mock' : null;
 
   const isBackendSession = sessionMode === 'backend';
 
   // Solo utilizar pacientes reales cuando pertenecen
   // al cuidador que tiene la sesión abierta.
+  // Cuidadores y médicos: sus pacientes vienen de GET /me/patients (sin store demo).
+  const linkedIdentity = isBackendSession ? authSession.user() : null;
+  const isLinkedUser = Boolean(linkedIdentity?.roles.some((role) => role === 'CAREGIVER' || role === 'DOCTOR'));
   const belongsToCurrentUser =
     isBackendSession &&
-    account?.role === 'caregiver' &&
-    realPatientsUserId === account.id;
+    isLinkedUser &&
+    realPatientsUserId === linkedIdentity?.id;
 
   const patients: GlobalPatient[] = isBackendSession
     ? (belongsToCurrentUser ? realPatients : []).map((patient) => ({

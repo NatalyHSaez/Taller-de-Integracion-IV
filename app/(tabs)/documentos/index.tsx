@@ -1,13 +1,11 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useEffect } from 'react';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
-import {
-  countByKind,
-  filterDocuments,
-  type DocumentFilter,
-} from '@/src/modules/care/domain/clinical-document';
+import { appState } from '@/src/core/application/session/app-state';
+import { useAppState } from '@/src/core/presentation/session/use-app-state';
+import type { ClinicalDocument } from '@/src/modules/care/domain/clinical-document';
 import { DEMO_DOCUMENTS } from '@/src/modules/care/infrastructure/demo-documents';
 import {
   DocumentCard,
@@ -15,47 +13,135 @@ import {
   DocumentsHero,
   InfoNotice,
   SectionTitle,
+  useDocumentsTheme,
 } from '@/src/modules/care/presentation/components/documents-ui';
+import { usePatientDocuments } from '@/src/modules/care/presentation/hooks/use-patient-documents';
+import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import { ThemedView } from '@/src/shared/presentation/components/themed-view';
 import { BrandColors } from '@/src/shared/presentation/theme';
 
-const SECTION_TITLES: Record<DocumentFilter, string> = {
-  ALL: 'Todos tus documentos',
-  prescription: 'Recetas médicas',
-  exam_order: 'Órdenes de exámenes',
-  other: 'Otros documentos',
-};
+/**
+ * Paciente cuyos documentos se listan: el propio si es paciente; el vinculado elegido si es
+ * cuidador o médico. El backend valida el acceso real (403 si no corresponde).
+ */
+function patientIdFor(
+  user: { id: string; roles: readonly string[] } | null | undefined,
+  selectedId: string | undefined,
+): string | null {
+  if (!user) return null;
+  if (user.roles.includes('PATIENT')) return user.id;
+  if (user.roles.includes('CAREGIVER') || user.roles.includes('DOCTOR')) return selectedId ?? null;
+  return null;
+}
+
+/** Datos del documento que viajan a la pantalla de detalle (los parámetros de ruta son texto). */
+function detailParams(document: ClinicalDocument) {
+  return {
+    id: document.id,
+    fileName: document.fileName,
+    mimeType: document.mimeType,
+    sizeBytes: String(document.sizeBytes),
+    createdAt: document.createdAt,
+  };
+}
 
 export default function DocumentosScreen() {
   const router = useRouter();
-  const [filter, setFilter] = useState<DocumentFilter>('ALL');
-  const counts = countByKind(DEMO_DOCUMENTS);
-  const visible = filterDocuments(DEMO_DOCUMENTS, filter);
+  const { selectedPatient, sessionMode, patients, selectPatient } = useAppState();
+  const { user } = useAuth();
+  const { theme } = useDocumentsTheme();
+
+  const isBackend = sessionMode === 'backend';
+  const patientId = isBackend ? patientIdFor(user, selectedPatient?.id) : null;
+  const real = usePatientDocuments(patientId);
+
+  // Médicos y cuidadores: carga sus pacientes vinculados (el inicio lo hace para cuidadores).
+  const linked = isBackend && Boolean(user?.roles.some((role) => role === 'CAREGIVER' || role === 'DOCTOR'));
+  useEffect(() => {
+    if (linked) void appState.loadRealPatients().catch(() => {});
+  }, [linked, user?.id]);
+
+  // Con sesión conectada nunca se muestran datos de ejemplo.
+  const documents: readonly ClinicalDocument[] = isBackend ? real.items : DEMO_DOCUMENTS;
+  const total = isBackend ? (real.loading ? null : real.total) : DEMO_DOCUMENTS.length;
+
+  const emptyState = !isBackend ? (
+    <DocumentsEmpty title="No hay documentos registrados" text="Cuando tu médico adjunte recetas u otros archivos, aparecerán aquí." />
+  ) : !patientId ? (
+    <DocumentsEmpty icon="account-search-outline" title="Selecciona un paciente" text="Elige un paciente para ver sus documentos." />
+  ) : real.loading ? (
+    <View style={styles.loading}>
+      <ActivityIndicator color={theme.primary} />
+    </View>
+  ) : real.error ? (
+    <DocumentsEmpty
+      icon="alert-circle-outline"
+      title="No se pudieron cargar los documentos"
+      text={real.error}
+      action={{ label: 'Reintentar', onPress: () => void real.retry() }}
+    />
+  ) : (
+    <DocumentsEmpty title="No hay documentos registrados" text="Cuando tu médico adjunte recetas u otros archivos a una consulta, aparecerán aquí." />
+  );
+
+  const footer = isBackend && real.items.length > 0 ? (
+    real.loadingMore ? (
+      <View style={styles.footer}>
+        <ActivityIndicator color={theme.primary} />
+      </View>
+    ) : real.error ? (
+      <Pressable accessibilityRole="button" onPress={() => void real.retry()} style={styles.footer}>
+        <Text style={[styles.footerText, { color: theme.primary }]}>{real.error} Toca para reintentar.</Text>
+      </Pressable>
+    ) : null
+  ) : null;
 
   return (
     <ThemedView style={styles.container}>
       <FlatList
-        data={visible}
+        data={documents}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          isBackend ? (
+            <RefreshControl refreshing={real.refreshing} onRefresh={() => void real.refresh()} tintColor={theme.primary} colors={[theme.primary]} />
+          ) : undefined
+        }
+        onEndReached={isBackend ? () => real.loadMore() : undefined}
+        onEndReachedThreshold={0.4}
         ListHeaderComponent={
           <View style={styles.header}>
-            <DocumentsHero filter={filter} counts={counts} onFilter={setFilter} />
-            <InfoNotice text="Vista previa con documentos de ejemplo. Los documentos de tus consultas aparecerán aquí cuando el servicio de Atención los publique." />
-            <SectionTitle>{SECTION_TITLES[filter]}</SectionTitle>
+            <DocumentsHero total={total} />
+            {isBackend && !patientId && patients.length > 0 && (
+              <View style={styles.picker}>
+                <SectionTitle>Elige un paciente</SectionTitle>
+                {patients.map((patient) => (
+                  <Pressable
+                    key={patient.id}
+                    accessibilityRole="button"
+                    onPress={() => selectPatient(patient.id)}
+                    style={({ pressed }) => [styles.pickerItem, { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 }]}>
+                    <Text style={[styles.pickerText, { color: theme.text }]}>{patient.name}</Text>
+                    <MaterialCommunityIcons name="chevron-right" size={22} color={theme.primary} />
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {!isBackend && (
+              <InfoNotice text="Vista previa con documentos de ejemplo. Con sesión conectada verás tus documentos reales." />
+            )}
+            <SectionTitle>Todos tus documentos</SectionTitle>
           </View>
         }
         ItemSeparatorComponent={() => <View style={styles.separator} />}
-        ListEmptyComponent={
-          <DocumentsEmpty
-            title="No hay documentos en esta categoría"
-            text="Cuando tu médico agregue uno, lo verás aquí."
-            action={filter === 'ALL' ? undefined : { label: 'Ver todos', onPress: () => setFilter('ALL') }}
-          />
-        }
+        ListEmptyComponent={emptyState}
+        ListFooterComponent={footer}
         renderItem={({ item }) => (
-          <DocumentCard document={item} onOpen={() => router.push(`/documentos/${item.id}`)} />
+          <DocumentCard
+            document={item}
+            onOpen={() => router.push({ pathname: '/documentos/[id]', params: detailParams(item) })}
+          />
         )}
       />
 
@@ -77,6 +163,12 @@ const styles = StyleSheet.create({
   list: { paddingBottom: 90, paddingHorizontal: 16, paddingTop: 18 },
   header: { gap: 16, marginBottom: 12 },
   separator: { height: 12 },
+  loading: { alignItems: 'center', paddingVertical: 40 },
+  footer: { alignItems: 'center', paddingVertical: 16 },
+  footerText: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  picker: { gap: 8 },
+  pickerItem: { alignItems: 'center', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14 },
+  pickerText: { fontSize: 16, fontWeight: '600' },
   fab: {
     alignItems: 'center',
     backgroundColor: BrandColors.primary,

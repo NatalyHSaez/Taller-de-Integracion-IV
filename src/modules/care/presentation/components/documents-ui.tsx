@@ -3,18 +3,19 @@ import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
-  documentFormat,
   documentTitle,
+  formatDocumentDate,
+  formatFileSize,
+  mimeLabel,
   type ClinicalDocument,
-  type DocumentFilter,
-  type DocumentKind,
+  type DocumentMimeType,
 } from '@/src/modules/care/domain/clinical-document';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { AccentColors, BrandColors, Colors, StatusColors } from '@/src/shared/presentation/theme';
 
 /**
- * Piezas visuales de Documentos con el lenguaje de Seguimiento: cabecera azul
- * con filtros, tarjetas blancas con ícono en recuadro de color.
+ * Piezas visuales de Documentos con el lenguaje de Seguimiento: cabecera azul,
+ * tarjetas blancas con ícono en recuadro de color.
  */
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -24,36 +25,23 @@ export function useDocumentsTheme() {
   return { theme: Colors[dark ? 'dark' : 'light'], accent: AccentColors[dark ? 'dark' : 'light'] };
 }
 
-export const KIND_LABELS: Record<DocumentKind, string> = {
-  prescription: 'Receta médica',
-  exam_order: 'Orden de exámenes',
-  other: 'Documento',
+const MIME_ICONS: Record<DocumentMimeType, IconName> = {
+  'application/pdf': 'file-pdf-box',
+  'image/jpeg': 'file-image-outline',
+  'image/png': 'file-image-outline',
 };
 
-const KIND_ICONS: Record<DocumentKind, IconName> = {
-  prescription: 'pill',
-  exam_order: 'clipboard-pulse-outline',
-  other: 'file-document-outline',
-};
-
-export function useKindTone(kind: DocumentKind) {
+export function useMimeTone(mimeType: DocumentMimeType) {
   const { theme, accent } = useDocumentsTheme();
-  if (kind === 'prescription') return { background: accent.purpleSoft, foreground: accent.purple };
-  if (kind === 'exam_order') return { background: theme.primarySoft, foreground: theme.primary };
-  return { background: StatusColors.neutral.background, foreground: StatusColors.neutral.foreground };
+  if (mimeType === 'application/pdf') return { background: accent.purpleSoft, foreground: accent.purple };
+  return { background: theme.primarySoft, foreground: theme.primary };
 }
 
-const FILTERS: { value: DocumentFilter; label: string; icon: IconName }[] = [
-  { value: 'ALL', label: 'Todos', icon: 'folder-outline' },
-  { value: 'prescription', label: 'Recetas', icon: 'pill' },
-  { value: 'exam_order', label: 'Órdenes', icon: 'clipboard-pulse-outline' },
-];
+function countLabel(total: number): string {
+  return total === 1 ? '1 documento' : `${total} documentos`;
+}
 
-export function DocumentsHero({ filter, counts, onFilter }: {
-  filter: DocumentFilter;
-  counts: Record<DocumentFilter, number>;
-  onFilter: (filter: DocumentFilter) => void;
-}) {
+export function DocumentsHero({ total }: { total: number | null }) {
   return (
     <View style={styles.hero}>
       <View style={styles.heroDecorationTop} />
@@ -68,71 +56,54 @@ export function DocumentsHero({ filter, counts, onFilter }: {
           <MaterialCommunityIcons name="file-document-multiple-outline" size={30} color={BrandColors.onPrimary} />
         </View>
       </View>
-      <View style={styles.filters} accessibilityRole="tablist">
-        {FILTERS.map((item) => {
-          const active = item.value === filter;
-          return (
-            <Pressable
-              key={item.value}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`${item.label}: ${counts[item.value]}`}
-              onPress={() => onFilter(item.value)}
-              style={({ pressed }) => [styles.filter, active && styles.filterActive, pressed && styles.pressed]}>
-              <MaterialCommunityIcons name={item.icon} size={16} color={active ? BrandColors.primary : BrandColors.onPrimary} />
-              <Text style={[styles.filterCount, active && styles.filterTextActive]}>{counts[item.value]}</Text>
-              <Text style={[styles.filterLabel, active && styles.filterTextActive]}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {total !== null && (
+        <View style={styles.countChip} accessibilityLabel={countLabel(total)}>
+          <Text style={styles.countText}>{countLabel(total)}</Text>
+        </View>
+      )}
     </View>
   );
 }
 
-export function DocumentIcon({ kind, size = 50 }: { kind: DocumentKind; size?: number }) {
-  const tone = useKindTone(kind);
+export function DocumentIcon({ mimeType, size = 50 }: { mimeType: DocumentMimeType; size?: number }) {
+  const tone = useMimeTone(mimeType);
   return (
     <View style={[styles.iconBox, { backgroundColor: tone.background, height: size, width: size, borderRadius: size * 0.24 }]}>
-      <MaterialCommunityIcons name={KIND_ICONS[kind]} size={size * 0.52} color={tone.foreground} />
+      <MaterialCommunityIcons name={MIME_ICONS[mimeType]} size={size * 0.52} color={tone.foreground} />
     </View>
   );
 }
 
-export function KindPill({ kind }: { kind: DocumentKind }) {
-  const tone = useKindTone(kind);
-  return (
-    <View style={[styles.pill, { backgroundColor: tone.background }]}>
-      <Text style={[styles.pillText, { color: tone.foreground }]}>{KIND_LABELS[kind]}</Text>
-    </View>
-  );
-}
-
-export function DocumentCard({ document, onOpen }: { document: ClinicalDocument; onOpen: () => void }) {
+/** Tarjeta de un documento. Sin `onOpen` no es pulsable (todavía no hay visor con datos reales). */
+export function DocumentCard({ document, onOpen }: { document: ClinicalDocument; onOpen?: () => void }) {
   const { theme } = useDocumentsTheme();
-  const format = documentFormat(document.fileName);
   const title = documentTitle(document.fileName);
+  const tag = mimeLabel(document.mimeType);
+  const size = formatFileSize(document.sizeBytes);
+  const date = formatDocumentDate(document.createdAt);
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Ver documento ${title}`}
+      accessibilityRole={onOpen ? 'button' : undefined}
+      accessibilityLabel={`Documento ${title}, ${tag}, ${size}${date ? `, subido el ${date}` : ''}`}
+      disabled={!onOpen}
       onPress={onOpen}
-      style={({ pressed }) => [styles.card, { backgroundColor: theme.surface, borderColor: theme.border }, pressed && styles.pressed]}>
-      <DocumentIcon kind={document.kind} />
+      style={({ pressed }) => [styles.card, { backgroundColor: theme.surface, borderColor: theme.border }, pressed && !!onOpen && styles.pressed]}>
+      <DocumentIcon mimeType={document.mimeType} />
       <View style={styles.cardCopy}>
         <Text style={[styles.cardTitle, { color: theme.text }]} numberOfLines={2}>{title}</Text>
         <View style={styles.cardMeta}>
-          {title !== KIND_LABELS[document.kind] && <KindPill kind={document.kind} />}
-          {!!format && (
-            <View style={[styles.formatTag, { borderColor: theme.border }]}>
-              <Text style={[styles.formatText, { color: theme.mutedText }]}>{format}</Text>
-            </View>
-          )}
+          <View style={[styles.formatTag, { borderColor: theme.border }]}>
+            <Text style={[styles.formatText, { color: theme.mutedText }]}>{tag}</Text>
+          </View>
+          <Text style={[styles.metaText, { color: theme.mutedText }]}>{size}</Text>
         </View>
+        {!!date && <Text style={[styles.metaText, { color: theme.mutedText }]}>{date}</Text>}
       </View>
-      <View style={[styles.chevron, { backgroundColor: theme.primarySoft }]}>
-        <MaterialCommunityIcons name="chevron-right" size={22} color={theme.primary} />
-      </View>
+      {!!onOpen && (
+        <View style={[styles.chevron, { backgroundColor: theme.primarySoft }]}>
+          <MaterialCommunityIcons name="chevron-right" size={22} color={theme.primary} />
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -197,16 +168,11 @@ const styles = StyleSheet.create({
     alignItems: 'center', backgroundColor: BrandColors.overlay, borderColor: BrandColors.overlayBorder,
     borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, height: 56, justifyContent: 'center', width: 56,
   },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  filter: {
-    alignItems: 'center', backgroundColor: BrandColors.overlaySubtle, borderColor: BrandColors.overlay,
-    borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 5,
-    paddingHorizontal: 11, paddingVertical: 8,
+  countChip: {
+    alignSelf: 'flex-start', backgroundColor: BrandColors.overlaySubtle, borderColor: BrandColors.overlay,
+    borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 6,
   },
-  filterActive: { backgroundColor: BrandColors.onPrimary, borderColor: BrandColors.onPrimary },
-  filterCount: { color: BrandColors.onPrimary, fontSize: 14, fontWeight: '800' },
-  filterLabel: { color: BrandColors.onPrimary, fontSize: 14, fontWeight: '600' },
-  filterTextActive: { color: BrandColors.primary },
+  countText: { color: BrandColors.onPrimary, fontSize: 14, fontWeight: '700' },
   sectionTitle: { fontSize: 20, fontWeight: '700', lineHeight: 26 },
   iconBox: { alignItems: 'center', justifyContent: 'center' },
   card: {
@@ -216,9 +182,8 @@ const styles = StyleSheet.create({
   },
   cardCopy: { flex: 1, gap: 6 },
   cardTitle: { fontSize: 17, fontWeight: '700', lineHeight: 23 },
-  cardMeta: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  pill: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  pillText: { fontSize: 12, fontWeight: '700' },
+  cardMeta: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  metaText: { fontSize: 13, fontWeight: '600' },
   formatTag: { borderRadius: 6, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1 },
   formatText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
   chevron: { alignItems: 'center', borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },

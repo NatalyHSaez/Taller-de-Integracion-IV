@@ -1,25 +1,83 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ComponentProps } from 'react';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { documentFormat, documentTitle } from '@/src/modules/care/domain/clinical-document';
-import { findDemoDocument } from '@/src/modules/care/infrastructure/demo-documents';
+import { useAppState } from '@/src/core/presentation/session/use-app-state';
+import { normalizeApiError, getApiErrorMessage } from '@/src/core/infrastructure/http/errors';
+import {
+  documentTitle,
+  formatDocumentDate,
+  formatFileSize,
+  isDocumentMimeType,
+  mimeLabel,
+  type ClinicalDocument,
+} from '@/src/modules/care/domain/clinical-document';
+import { fetchDocumentFile, shareDocumentFile } from '@/src/modules/care/infrastructure/document-file';
 import {
   DocumentIcon,
   DocumentsEmpty,
-  KIND_LABELS,
-  KindPill,
   useDocumentsTheme,
 } from '@/src/modules/care/presentation/components/documents-ui';
 import { ThemedView } from '@/src/shared/presentation/components/themed-view';
 import { BrandColors } from '@/src/shared/presentation/theme';
 
+type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+type DetailParams = { id: string; fileName: string; mimeType: string; sizeBytes: string; createdAt: string };
+
+function documentFromParams(params: Partial<DetailParams>): ClinicalDocument | null {
+  if (!params.id || !params.fileName || !params.mimeType || !isDocumentMimeType(params.mimeType)) return null;
+  return {
+    id: params.id,
+    fileName: params.fileName,
+    mimeType: params.mimeType,
+    sizeBytes: Number(params.sizeBytes) || 0,
+    createdAt: params.createdAt ?? '',
+  };
+}
+
+function fileErrorMessage(cause: unknown): string {
+  const error = normalizeApiError(cause);
+  if (error.status === 403) return 'No tienes acceso a este documento.';
+  return getApiErrorMessage(cause, 'No se pudo abrir el documento.');
+}
+
+type FileState = { status: 'loading' } | { status: 'ready'; uri: string } | { status: 'error'; message: string };
+
 export default function DocumentoDetalleScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<DetailParams>();
   const router = useRouter();
   const { theme } = useDocumentsTheme();
-  const document = findDemoDocument(id);
+  const { sessionMode } = useAppState();
+  const isBackend = sessionMode === 'backend';
+  const document = documentFromParams(params);
   const back = () => router.replace('/documentos');
+
+  const [file, setFile] = useState<FileState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  const documentId = document?.id;
+  const documentName = document?.fileName;
+
+  // Con sesión real descarga el archivo con el token actual y lo guarda en caché.
+  useEffect(() => {
+    if (!isBackend || !documentId || !documentName) return;
+    let active = true;
+    setFile({ status: 'loading' });
+    fetchDocumentFile(documentId, documentName)
+      .then((uri) => {
+        if (active) setFile({ status: 'ready', uri });
+      })
+      .catch((cause) => {
+        if (active) setFile({ status: 'error', message: fileErrorMessage(cause) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [isBackend, documentId, documentName, attempt]);
 
   if (!document) {
     return (
@@ -36,31 +94,48 @@ export default function DocumentoDetalleScreen() {
     );
   }
 
-  const format = documentFormat(document.fileName);
+  const openExternally = async () => {
+    if (file.status !== 'ready') return;
+    try {
+      await shareDocumentFile(file.uri, document.mimeType, document.fileName);
+    } catch (cause) {
+      Alert.alert('No se pudo abrir el documento', getApiErrorMessage(cause, 'Intenta nuevamente.'));
+    }
+  };
 
   return (
     <ThemedView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <DocumentIcon kind={document.kind} size={64} />
+          <DocumentIcon mimeType={document.mimeType} size={64} />
           <Text selectable style={[styles.title, { color: theme.text }]}>{documentTitle(document.fileName)}</Text>
-          {documentTitle(document.fileName) !== KIND_LABELS[document.kind] && <KindPill kind={document.kind} />}
           <View style={[styles.divider, { backgroundColor: theme.border }]} />
           <View style={styles.rows}>
             <Row icon="file-outline" label="Archivo" value={document.fileName} />
-            {!!format && <Row icon="file-pdf-box" label="Formato" value={format} />}
+            <Row icon="file-document-outline" label="Formato" value={mimeLabel(document.mimeType)} />
+            <Row icon="weight" label="Tamaño" value={formatFileSize(document.sizeBytes)} />
+            <Row icon="calendar-outline" label="Subido" value={formatDocumentDate(document.createdAt)} />
           </View>
         </View>
 
-        <View style={[styles.viewer, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
-          <View style={[styles.viewerIcon, { backgroundColor: theme.primarySoft }]}>
-            <MaterialCommunityIcons name="file-eye-outline" size={30} color={theme.primary} />
+        {isBackend ? (
+          <RealViewer
+            document={document}
+            file={file}
+            onRetry={() => setAttempt((value) => value + 1)}
+            onOpen={() => void openExternally()}
+          />
+        ) : (
+          <View style={[styles.viewer, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
+            <View style={[styles.viewerIcon, { backgroundColor: theme.primarySoft }]}>
+              <MaterialCommunityIcons name="file-eye-outline" size={30} color={theme.primary} />
+            </View>
+            <Text style={[styles.viewerTitle, { color: theme.text }]}>Vista previa no disponible</Text>
+            <Text style={[styles.viewerText, { color: theme.mutedText }]}>
+              En la vista de ejemplo no hay archivos para abrir.
+            </Text>
           </View>
-          <Text style={[styles.viewerTitle, { color: theme.text }]}>Vista previa no disponible</Text>
-          <Text style={[styles.viewerText, { color: theme.mutedText }]}>
-            El visor de documentos estará disponible cuando el servidor entregue los archivos.
-          </Text>
-        </View>
+        )}
 
         <Pressable
           accessibilityRole="button"
@@ -74,7 +149,74 @@ export default function DocumentoDetalleScreen() {
   );
 }
 
-function Row({ icon, label, value }: { icon: 'file-outline' | 'file-pdf-box'; label: string; value: string }) {
+function RealViewer({
+  document,
+  file,
+  onRetry,
+  onOpen,
+}: {
+  document: ClinicalDocument;
+  file: FileState;
+  onRetry: () => void;
+  onOpen: () => void;
+}) {
+  const { theme } = useDocumentsTheme();
+
+  if (file.status === 'loading') {
+    return (
+      <View style={[styles.viewer, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
+        <ActivityIndicator color={theme.primary} />
+        <Text style={[styles.viewerText, { color: theme.mutedText }]}>Descargando documento…</Text>
+      </View>
+    );
+  }
+
+  if (file.status === 'error') {
+    return (
+      <DocumentsEmpty
+        icon="alert-circle-outline"
+        title="No se pudo abrir el documento"
+        text={file.message}
+        action={{ label: 'Reintentar', onPress: onRetry }}
+      />
+    );
+  }
+
+  if (document.mimeType === 'application/pdf') {
+    return (
+      <View style={[styles.viewer, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
+        <View style={[styles.viewerIcon, { backgroundColor: theme.primarySoft }]}>
+          <MaterialCommunityIcons name="file-pdf-box" size={30} color={theme.primary} />
+        </View>
+        <Text style={[styles.viewerText, { color: theme.mutedText }]}>
+          El PDF se abre con la aplicación de PDF de tu teléfono.
+        </Text>
+        <ActionButton label="Abrir PDF" icon="open-in-new" onPress={onOpen} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.imageBlock}>
+      <Image source={{ uri: file.uri }} contentFit="contain" style={styles.image} accessibilityLabel={document.fileName} />
+      <ActionButton label="Abrir o guardar" icon="share-variant-outline" onPress={onOpen} />
+    </View>
+  );
+}
+
+function ActionButton({ label, icon, onPress }: { label: string; icon: IconName; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
+      <MaterialCommunityIcons name={icon} size={19} color={BrandColors.onPrimary} />
+      <Text style={styles.primaryButtonText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Row({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   const { theme } = useDocumentsTheme();
   return (
     <View style={styles.row}>
@@ -99,10 +241,17 @@ const styles = StyleSheet.create({
   row: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   rowLabel: { fontSize: 14, width: 70 },
   rowValue: { flex: 1, fontSize: 15, fontWeight: '600', textAlign: 'right' },
-  viewer: { alignItems: 'center', borderRadius: 16, borderStyle: 'dashed', borderWidth: 1.5, gap: 6, minHeight: 220, justifyContent: 'center', padding: 24 },
+  viewer: { alignItems: 'center', borderRadius: 16, borderStyle: 'dashed', borderWidth: 1.5, gap: 10, minHeight: 180, justifyContent: 'center', padding: 24 },
   viewerIcon: { alignItems: 'center', borderRadius: 30, height: 60, justifyContent: 'center', marginBottom: 6, width: 60 },
   viewerTitle: { fontSize: 17, fontWeight: '700' },
   viewerText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  imageBlock: { gap: 12 },
+  image: { backgroundColor: BrandColors.overlaySubtle, borderRadius: 16, height: 380, width: '100%' },
+  primaryButton: {
+    alignItems: 'center', backgroundColor: BrandColors.primary, borderRadius: 12, flexDirection: 'row', gap: 8,
+    justifyContent: 'center', minHeight: 50, paddingHorizontal: 18,
+  },
+  primaryButtonText: { color: BrandColors.onPrimary, fontSize: 16, fontWeight: '700' },
   button: { alignItems: 'center', borderRadius: 12, borderWidth: 1.5, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 50 },
   buttonText: { fontSize: 16, fontWeight: '700' },
 });
