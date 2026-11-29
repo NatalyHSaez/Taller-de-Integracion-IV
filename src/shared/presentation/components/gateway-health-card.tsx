@@ -14,7 +14,8 @@ type HealthViewState =
   | { kind: 'ready'; response: HealthResponse }
   | { kind: 'error'; message: string };
 
-export function GatewayHealthCard() {
+export type GatewayHealthProps = { apiBaseUrl: typeof API_BASE_URL; check: typeof gatewayService.health };
+export function GatewayHealthCard({ apiBaseUrl = API_BASE_URL, check = gatewayService.health }: Partial<GatewayHealthProps> = {}) {
   const theme = Colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
   const [state, setState] = useState<HealthViewState>({ kind: 'loading' });
 
@@ -22,7 +23,7 @@ export function GatewayHealthCard() {
     setState({ kind: 'loading' });
 
     try {
-      const response = await gatewayService.health({ forceRefresh, signal });
+      const response = await check({ forceRefresh, signal });
       setState({ kind: 'ready', response });
     } catch (cause) {
       if (signal?.aborted) {
@@ -37,13 +38,12 @@ export function GatewayHealthCard() {
         ),
       });
     }
-  }, []);
+  }, [check]);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    gatewayService
-      .health({ signal: controller.signal })
+    check({ signal: controller.signal })
       .then((response) => setState({ kind: 'ready', response }))
       .catch((cause: unknown) => {
         if (controller.signal.aborted) {
@@ -60,7 +60,7 @@ export function GatewayHealthCard() {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [check]);
 
   const isReady = state.kind === 'ready';
   const isHealthy = isReady && state.response.status === 'ok';
@@ -105,7 +105,7 @@ export function GatewayHealthCard() {
       </View>
 
       <Text selectable style={[styles.url, { color: theme.mutedText }]}>
-        {API_BASE_URL ?? 'Configura EXPO_PUBLIC_API_URL para conectarte al Gateway.'}
+        {apiBaseUrl ?? 'Configura EXPO_PUBLIC_API_URL para conectarte al Gateway.'}
       </Text>
 
       {state.kind === 'ready' && state.response.status === 'degradado' && (

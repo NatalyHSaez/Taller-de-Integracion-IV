@@ -74,7 +74,9 @@ const displayRole: string = authLoading
       ? "Paciente"
       : realRole === "CAREGIVER"
         ? "Cuidador"
-        : "Usuario"
+        : realRole === "DOCTOR"
+          ? "Médico"
+          : "Usuario"
     : demoUser?.role === "patient"
       ? "Paciente"
       : demoUser?.role === "caregiver"
@@ -594,8 +596,8 @@ const activeSelectedId = isRealSession
           </>
         )}
 
-        {/* PACIENTES DEL CUIDADOR */}
-        {displayRole === "Cuidador" && (
+        {/* PACIENTES VINCULADOS DEL CUIDADOR O MÉDICO */}
+        {(displayRole === "Cuidador" || displayRole === "Médico") && (
           <>
             <View style={styles.sectionHeader}>
               <ThemedText style={styles.sectionTitle}>
@@ -610,7 +612,7 @@ const activeSelectedId = isRealSession
                   },
                 ]}
               >
-                Pacientes que se encuentran a tu cargo
+                {displayRole === "Médico" ? "Pacientes vinculados a tu cuenta profesional" : "Pacientes que se encuentran a tu cargo"}
               </ThemedText>
             </View>
 
@@ -752,7 +754,7 @@ const activeSelectedId = isRealSession
                       },
                     ]}
                   >
-                    {authenticated ? "La consulta de pacientes vinculados aún no está disponible." : "No tienes pacientes vinculados."}
+                    No tienes pacientes vinculados en la lista actual.
                   </ThemedText>
                 </View>
               )}

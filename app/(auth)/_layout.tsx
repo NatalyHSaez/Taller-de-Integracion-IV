@@ -15,6 +15,7 @@ export default function AuthLayout() {
       <Stack.Screen name="activate" />
       <Stack.Screen name="select-patient" />
       <Stack.Screen name="professional-login" />
+      <Stack.Screen name="professional-register" />
     </Stack>
   );
 }

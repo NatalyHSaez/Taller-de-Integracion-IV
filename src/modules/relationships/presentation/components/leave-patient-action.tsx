@@ -12,9 +12,11 @@ export function LeavePatientAction({
   patientId,
   patientName,
   onLeft,
+  relationshipType = "CAREGIVER",
 }: {
   patientId: string;
   patientName: string;
+  relationshipType?: "CAREGIVER" | "DOCTOR";
   onLeft: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -30,7 +32,7 @@ export function LeavePatientAction({
     setBusy(true);
     setMessage('');
     try {
-      await leaveCaregiverRelationship(patientId);
+      await leaveCaregiverRelationship(patientId, relationshipType);
       await onLeft();
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'No se pudo dejar el vínculo.');

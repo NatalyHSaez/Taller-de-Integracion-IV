@@ -24,21 +24,21 @@ export function AppHeader({ title, subtitle, back = false }: { title?: string; s
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
   const date = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'long' }).format(new Date());
-  const isCaregiver = user?.role === 'caregiver';
+  const isLinkedProfessional = user?.role === 'caregiver' || user?.role === 'doctor';
 
   let heading = `Hola, ${user?.name.split(' ')[0] ?? ''}`;
   let description =
-    isCaregiver && patientName
+    isLinkedProfessional && patientName
       ? `Acompanas a ${patientName}`
-      : isCaregiver
+      : isLinkedProfessional
         ? 'Sin paciente seleccionado'
         : 'Resumen de salud';
   if (pathname === '/seguimiento') {
     heading = 'Seguimiento';
-    description = isCaregiver && patientName ? `Mediciones de ${patientName}` : 'Tus mediciones';
+    description = isLinkedProfessional && patientName ? `Mediciones de ${patientName}` : 'Tus mediciones';
   } else if (pathname === '/alertas') {
     heading = 'Alertas';
-    description = isCaregiver && patientName ? `Avisos de ${patientName}` : 'Avisos importantes';
+    description = isLinkedProfessional && patientName ? `Avisos de ${patientName}` : 'Avisos importantes';
   } else if (pathname === '/menu') {
     heading = 'Menu';
     description = 'Opciones de tu cuenta';

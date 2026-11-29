@@ -23,13 +23,13 @@ function normalizeEmail(email: string): string {
 /** La aplicación móvil solo admite pacientes y cuidadores. */
 function ensureMobileRole(user: CurrentUserResponse): void {
   validateLoginUser(user);
-  if (user.roles.includes("PATIENT") || user.roles.includes("CAREGIVER"))
+  if (!user.roles.includes("ADMIN") && (user.roles.includes("PATIENT") || user.roles.includes("CAREGIVER") || user.roles.includes("DOCTOR")))
     return;
   throw new ApiError({
     code: "FLOW_NOT_AVAILABLE",
     status: 409,
     message:
-      "El acceso médico y administrador se realiza desde la aplicación web.",
+      "El acceso administrador se realiza desde la aplicación web.",
     details: { roles: user.roles },
   });
 }

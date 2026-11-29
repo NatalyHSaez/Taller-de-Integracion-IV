@@ -2,7 +2,7 @@ import { Action, Card, Copy, Field, FlowPage } from '@/src/shared/presentation/c
 import { useAppState } from '@/src/core/presentation/session/use-app-state';
 import { useDemo } from '@/src/modules/demo/presentation/use-demo';
 // Agregado: normaliza el código (espacios, guiones, minúsculas) y traduce los errores del backend.
-import { consumeLinkCode } from '@/src/modules/relationships/application/link-codes';
+import { consumeLinkCode } from '@/src/modules/relationships/application/use-cases/link-codes';
 import { appState } from '@/src/core/application/session/app-state';
 import { demo, type Invitation } from '@/src/modules/demo/infrastructure/demo-store';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -51,7 +51,8 @@ export default function InvitationScreen() {
       await consumeLinkCode(extractCode(code));
 
       // Actualizar la lista real desde /me/patients.
-      await appState.loadRealPatients();
+      // El código ya fue consumido: un fallo de recarga no invalida el vínculo.
+      await appState.loadRealPatients().catch(() => { /* El selector reintenta y muestra el error. */ });
 
       // Ir al selector para visualizar los pacientes vinculados.
       router.replace('/(auth)/select-patient');
@@ -67,7 +68,7 @@ export default function InvitationScreen() {
   }
   function inspect(value: string) { try { const token = value.includes('token=') ? decodeURIComponent(value.split('token=')[1].split('&')[0]) : value.trim(); const invitation = demo.invitation(token); setPreview(invitation); demo.remember(invitation.token); setError(''); } catch (e) { setPreview(undefined); setError((e as Error).message); } }
   return <FlowPage title="Invitación de cuidado" subtitle="Abrir una invitación no da acceso a los datos del paciente.">
-    {sessionMode === 'backend' && user?.role === 'caregiver' ? (
+    {sessionMode === 'backend' && (user?.role === 'caregiver' || (user?.role === 'doctor' && user.doctorStatus === 'VERIFIED')) ? (
       <>
         <Field
           label="Código de vinculación"
@@ -107,8 +108,8 @@ export default function InvitationScreen() {
 
         <Action
           secondary
-          label="Volver a Inicio"
-          onPress={() => router.replace('/(tabs)')}
+          label="Volver a mis pacientes"
+          onPress={() => router.replace('/(auth)/select-patient')}
         />
       </>
     ) : (

@@ -278,7 +278,7 @@ export default function ResumenScreen() {
         </View>
 
         {pendingCount > 0 && <Action label={`${pendingCount} solicitud(es) de cuidador · Revisar`} onPress={() => router.push('/vinculos')} />}
-        {user?.role === 'caregiver' && <Action secondary label="Mis pacientes y vínculos" onPress={() => router.push('/(auth)/select-patient')} />}
+        {(user?.role === 'caregiver' || user?.role === 'doctor') && <Action secondary label="Mis pacientes y vínculos" onPress={() => router.push('/(auth)/select-patient')} />}
 
         <View style={styles.sectionHeader}>
           <ThemedText accessibilityRole="header" style={styles.sectionTitle}>

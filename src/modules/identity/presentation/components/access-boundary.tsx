@@ -37,6 +37,7 @@ export function AccessBoundary({ children }: PropsWithChildren) {
    * cuidador autenticado puede necesitar pasar
    * por ella.
    */
+  if (user?.role === "doctor" && user.doctorStatus !== "VERIFIED" && !isSelectPatient) return <Redirect href="/(auth)/select-patient" />;
   if (user && isAuthRoute && !isSelectPatient) {
     return <Redirect href={selectedPatient ? '/(tabs)' : '/(auth)/select-patient'} />;
   }
@@ -75,7 +76,7 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   /*
    * Permisos del cuidador.
    */
-  if (user?.role === "caregiver" && !isAuthRoute && !isPublicPage) {
+  if ((user?.role === "caregiver" || user?.role === "doctor") && !isAuthRoute && !isPublicPage) {
     const readPage =
       ["/historial", "/graficos", "/seguimiento"].includes(path) ||
       path.startsWith("/lectura/");

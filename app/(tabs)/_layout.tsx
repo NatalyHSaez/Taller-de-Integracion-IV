@@ -69,26 +69,26 @@ function SharedHeader() {
     day: "numeric",
     month: "long",
   }).format(new Date());
-  const isCaregiver = user?.role === "caregiver";
+  const isLinkedProfessional = user?.role === "caregiver" || user?.role === "doctor";
 
   let heading = `Hola, ${user?.name.split(" ")[0] ?? ""}`;
 
   let subtitle =
-    isCaregiver && patientName
+    isLinkedProfessional && patientName
       ? `Acompañas a ${patientName}`
-      : isRealSession && isCaregiver
+      : isRealSession && isLinkedProfessional
         ? "Sin paciente seleccionado"
         : "Resumen de salud";
   if (pathname === "/seguimiento") {
     heading = "Seguimiento";
     subtitle =
-      isCaregiver && patientName
+      isLinkedProfessional && patientName
         ? `Mediciones de ${patientName}`
         : "Tus mediciones";
   } else if (pathname === "/alertas") {
     heading = "Alertas";
     subtitle =
-      isCaregiver && patientName
+      isLinkedProfessional && patientName
         ? `Avisos de ${patientName}`
         : "Avisos importantes";
   } else if (pathname === "/menu") {
