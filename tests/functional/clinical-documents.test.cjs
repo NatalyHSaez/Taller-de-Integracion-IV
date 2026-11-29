@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const docs = projectRequire('src/modules/care/domain/clinical-document.ts');
-const { DEMO_DOCUMENTS, findDemoDocument } = projectRequire('src/modules/care/infrastructure/demo-documents.ts');
+const DEMO_DOCUMENTS = [{ id: 'receta-medica', fileName: 'Receta médica.pdf', kind: 'prescription' }, { id: 'orden-examenes', fileName: 'Orden de exámenes.pdf', kind: 'exam_order' }];
 
 test('título y formato a partir del nombre del archivo', () => {
   assert.equal(docs.documentTitle('Receta médica.pdf'), 'Receta médica');
@@ -21,8 +21,3 @@ test('filtros y conteos por tipo', () => {
   assert.equal(docs.filterDocuments(DEMO_DOCUMENTS, 'other').length, 0);
 });
 
-test('detalle: busca por id y responde null si no existe', () => {
-  assert.equal(findDemoDocument('orden-examenes').kind, 'exam_order');
-  assert.equal(findDemoDocument('no-existe'), null);
-  assert.equal(findDemoDocument(undefined), null);
-});

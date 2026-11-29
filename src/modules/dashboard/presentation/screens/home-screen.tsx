@@ -15,6 +15,9 @@ import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import { appState } from '@/src/core/application/session/app-state';
 import { createHomeSummary } from '@/src/modules/dashboard/application/use-cases/home-summary';
 
+import { generateMeasurementReport } from '../../application/ports/measurement-report-port';
+import { Alert as CrossPlatformAlert } from '@/src/modules/relationships/presentation/confirm-dialog';
+
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 /** Solo estas tres categorías tienen tarjeta de resumen y colores propios. */
@@ -309,6 +312,29 @@ function ResumenContent() {
             <ThemedText style={[styles.addMeasurementText, { color: theme.primary }]}>Registrar</ThemedText>
           </Pressable>}
         </View>}
+
+        {summaries.length > 0 && homePatientId && (
+          <Action secondary label="Generar PDF de mediciones" onPress={() => {
+            const current = appState.snapshot();
+            if (current.sessionMode !== 'backend' || current.user?.id !== user?.id ||
+                current.selectedPatient?.id !== homePatientId || !current.permissions.read) return;
+            // Never substitute the caregiver's name for the patient's name.
+            const patientName = current.selectedPatient.name;
+            CrossPlatformAlert.alert('Generar resumen PDF', 'Se incluirán las mediciones disponibles y, si existe, una alerta prioritaria. El archivo contiene información de salud.', [
+              { text: 'Cancelar', style: 'cancel' },
+              { text: 'Generar', onPress: () => {
+                const latest = appState.snapshot();
+                if (latest.sessionMode !== 'backend' || latest.user?.id !== current.user?.id ||
+                    latest.selectedPatient?.id !== homePatientId || !latest.permissions.read) return;
+                const state = homeStore.getState();
+                if (state.patientId !== homePatientId || !state.loaded || state.loading || state.error) return;
+                void generateMeasurementReport({ patientName, measurements: state.measurements,
+                  priorityAlert: latest.permissions.alerts ? state.alert : null }).catch(() =>
+                    CrossPlatformAlert.alert('Error', 'No se pudo generar el resumen.'));
+              } },
+            ]);
+          }} />
+        )}
 
         {priorityAlert && (
           <Pressable

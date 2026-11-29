@@ -43,7 +43,7 @@ scripts/check-architecture.cjs   Verifica las reglas de este documento (npm run 
 | `monitoring`    | clínico         | `/patients/{id}/readings`, `/patients/{id}/measurements`, `/clinical-parameters`, `/health-conditions`, `/parameter-limits` |
 | `evaluation`    | clínico         | `/patients/{id}/alerts`                   |
 | `notifications` | notificaciones  | `/notifications`                                                                    |
-| `care`          | atencion        | `/documents` (pendiente: el servicio aún no expone rutas; se usan documentos de ejemplo) |
+| `medical-care` / `care` | atención | Documentos: pendiente de integración con el backend, sin datos de ejemplo en producción. |
 
 ## Las cuatro capas de cada módulo
 

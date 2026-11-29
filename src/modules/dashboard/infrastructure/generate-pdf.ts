@@ -3,37 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { Alert, Platform } from 'react-native';
 
 import { buildReportHtml } from './pdf-report-builder';
-import type { Measurement } from '@/src/modules/monitoring/domain/measurement';
-import type { PatientAlert } from '@/src/modules/evaluation/domain/alert';
-import type { PatientCondition } from '@/src/modules/monitoring/domain/patient-condition';
-
-/** Tipo de alerta para el reporte PDF (legado demo). */
-export type AlertaItem = {
-  id: string;
-  severidad: string;
-  parametro: string;
-  mensaje: string;
-  comparacion: string | null;
-  fecha: string;
-  leida: boolean;
-};
-
-export type MedicationInfo = {
-  name: string;
-  dose: string;
-  frequencyHours: number;
-};
-
-type GenerateOptions = {
-  patientName: string;
-  patientRut?: string;
-  patientAge?: number;
-  measurements: Measurement[];
-  alerts: AlertaItem[];
-  realAlerts?: PatientAlert[];
-  conditions?: PatientCondition[];
-  medications?: MedicationInfo[];
-};
+import type { MeasurementReport } from '../domain/measurement-report';
 
 /**
  * En web, expo-print simplemente llama window.print() sobre la pagina actual.
@@ -82,8 +52,8 @@ function printHtmlOnWeb(html: string): Promise<void> {
   });
 }
 
-export async function generateMeasurementsPdf(options: GenerateOptions): Promise<void> {
-  const { patientName, patientRut, patientAge, measurements, alerts, realAlerts, conditions, medications } = options;
+export async function generateMeasurementsPdf(options: MeasurementReport): Promise<void> {
+  const { patientName, measurements, priorityAlert } = options;
 
   if (measurements.length === 0) {
     Alert.alert('Sin datos', 'No hay mediciones registradas para generar el reporte.');
@@ -92,17 +62,9 @@ export async function generateMeasurementsPdf(options: GenerateOptions): Promise
 
   try {
     const html = buildReportHtml({
-      patient: {
-        name: patientName,
-        rut: patientRut,
-        age: patientAge,
-        role: 'patient',
-      },
+      patientName,
       measurements,
-      alerts,
-      realAlerts: realAlerts ?? [],
-      conditions: conditions ?? [],
-      medications: medications ?? [],
+      priorityAlert,
       generatedAt: new Date(),
     });
 
@@ -128,6 +90,6 @@ export async function generateMeasurementsPdf(options: GenerateOptions): Promise
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Error desconocido';
-    Alert.alert('Error', 'No se pudo generar el PDF: ' + message);
+    throw new Error('No se pudo generar el PDF: ' + message);
   }
 }
