@@ -87,6 +87,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
 
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="alertas-medicas" />
 
         <Stack.Screen
           name="registrar-medicion"

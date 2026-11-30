@@ -247,11 +247,17 @@ export function createPatientAlerts(service: AlertsService, options: { initialFi
      * Detalle con los datos de la lista (el backend no tiene GET individual).
      * Abrir una alerta sin leer la marca como leída (POST .../read). Si falla,
      * sigue sin leer y el detalle ofrece "Marcar como leída" para reintentar.
+     * La revisión médica usa markAsRead: false y exige una acción explícita.
      */
-    open(alertId: string): void {
+    open(alertId: string, options: { markAsRead?: boolean } = {}): void {
       if (state.marking.length && !state.marking.includes(alertId)) return;
+      if (!state.patientId || state.error || !(all.some(a => a.id === alertId) || state.items.some(a => a.id === alertId))) return;
       set({ selectedId: alertId });
-      void controller.markRead(alertId);
+      if (options.markAsRead !== false) void controller.markRead(alertId);
+    },
+    /** Resumen independiente del filtro que esté utilizando la pantalla de alertas. */
+    openAlerts(): PatientAlert[] {
+      return state.error ? [] : all.filter(a => a.status === 'OPEN');
     },
     close(): void {
       set({ selectedId: null });

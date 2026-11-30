@@ -49,6 +49,8 @@ function Conditions({ patientId, activeOnly = false }: { patientId: string; acti
   </View>;
 }
 function Summary({ patientId }: { patientId: string }) {
+  const router = useRouter();
+  const { permissions } = useAppState();
   const { state: alerts, controller } = useSharedPatientAlerts();
   const loader = useCallback(() => loadClinicalProfile(patientId), [patientId]);
   const state = useSection(loader, patientId);
@@ -56,8 +58,9 @@ function Summary({ patientId }: { patientId: string }) {
   return <><SectionStatus {...state} retry={() => void state.load()} />
     {state.data && <Card><Copy>{state.data.fullName}</Copy><Copy>Nacimiento: {formatBirthDate(state.data.birthDate) ?? 'No informado'}</Copy><Copy>Edad: {formatAge(state.data.age) ?? 'No informada'}</Copy><Copy>Sexo biológico: {formatBiologicalSex(state.data.biologicalSex) ?? 'No informado'}</Copy></Card>}
     <Card><Copy>Alertas abiertas: {alerts.patientId === patientId && !alerts.error && alerts.counts ? alerts.counts.open : 'No disponible'}</Copy>
-      {alerts.error && <Copy>{alerts.error.message}</Copy>}<Action secondary label="Actualizar alertas" onPress={() => void controller.refresh()} /></Card>
-    {alerts.patientId === patientId && !alerts.error && alerts.items.filter(a => a.status === 'OPEN').map(a => <Card key={a.id}><ThemedText style={{ color: severityOf(a.severity).colors.foreground, fontWeight: '700' }}>{severityOf(a.severity).label}</ThemedText><Copy>{a.explanation}</Copy><Copy>{date(a.createdAt)}</Copy></Card>)}
+      {alerts.error && <Copy>{alerts.error.message}</Copy>}<Action secondary label="Actualizar alertas" onPress={() => void controller.refresh()} />
+      {permissions.alerts && permissions.read && <Action label="Gestionar alertas clínicas" onPress={() => router.push({ pathname: '/alertas-medicas', params: { patientId } })} />}</Card>
+    {alerts.patientId === patientId && !alerts.error && controller.openAlerts().map(a => <Card key={a.id}><ThemedText style={{ color: severityOf(a.severity).colors.foreground, fontWeight: '700' }}>{severityOf(a.severity).label}</ThemedText><Copy>{a.explanation}</Copy><Copy>{date(a.createdAt)}</Copy></Card>)}
     <Copy>Condiciones activas</Copy><Conditions patientId={patientId} activeOnly />
   </>;
 }

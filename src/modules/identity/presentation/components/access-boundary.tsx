@@ -22,9 +22,11 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   if (user?.role === "doctor") {
     if (isSelectPatient) return children;
     if (path === "/ficha-clinica" && selectedPatient && permissions.profile) return children;
+    if ((path === "/alertas-medicas" || path.startsWith("/lectura/")) &&
+        selectedPatient && permissions.profile && permissions.alerts && permissions.read) return children;
     return <Redirect href={selectedPatient && permissions.profile ? "/ficha-clinica" : "/(auth)/select-patient"} />;
   }
-  if (path === "/ficha-clinica" && user) return <Redirect href="/(tabs)" />;
+  if ((path === "/ficha-clinica" || path === "/alertas-medicas") && user) return <Redirect href="/(tabs)" />;
 
 
   /*

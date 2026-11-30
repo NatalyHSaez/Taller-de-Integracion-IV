@@ -102,9 +102,10 @@ export type ReadingDetailViewProps = {
   onCancelConfirmation: () => void;
   onRefreshConfirmation: () => void;
   onGoToHistory: () => void;
+  backLabel?: string;
 };
 
-export function ReadingDetailView({ state, theme, reading, loading, detailError, isBackend, canRead, canConfirm, patientId, readingId, patientName, recordedByLabel, bottomInset, confirmationOpen, summary, confirmBusy, confirmError, onRefresh, onOpenConfirmation, onConfirm, onCancelConfirmation, onRefreshConfirmation, onGoToHistory }: ReadingDetailViewProps) {
+export function ReadingDetailView({ state, theme, reading, loading, detailError, isBackend, canRead, canConfirm, patientId, readingId, patientName, recordedByLabel, bottomInset, confirmationOpen, summary, confirmBusy, confirmError, onRefresh, onOpenConfirmation, onConfirm, onCancelConfirmation, onRefreshConfirmation, onGoToHistory, backLabel = "Volver al historial" }: ReadingDetailViewProps) {
   if (loading) {
     return (
       <ThemedView style={styles.centered}>
@@ -131,7 +132,7 @@ export function ReadingDetailView({ state, theme, reading, loading, detailError,
         {detailError?.kind === 'temporary' && !!patientId && !!readingId && (
           <ActionButton title="Reintentar" onPress={onRefresh} theme={theme} />
         )}
-        <ActionButton title="Volver al historial" onPress={onGoToHistory} theme={theme} secondary />
+        <ActionButton title={backLabel} onPress={onGoToHistory} theme={theme} secondary />
       </ThemedView>
     );
   }
