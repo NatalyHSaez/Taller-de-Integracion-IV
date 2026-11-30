@@ -43,7 +43,7 @@ scripts/check-architecture.cjs   Verifica las reglas de este documento (npm run 
 | `monitoring`    | clínico         | `/patients/{id}/readings`, `/patients/{id}/measurements`, `/clinical-parameters`, `/health-conditions`, `/parameter-limits` |
 | `evaluation`    | clínico         | `/patients/{id}/alerts`                   |
 | `notifications` | notificaciones  | `/notifications`                                                                    |
-| `medical-care` / `care` | atención | Documentos: pendiente de integración con el backend, sin datos de ejemplo en producción. |
+| `medical-care` / `care` | clínico (atención) | `/patients/{id}/consultations`, `/treatment`, `/documents`, `/documents/{id}/download` (ficha médica de solo lectura). |
 
 ## Las cuatro capas de cada módulo
 
@@ -123,3 +123,7 @@ externos y la corrección del comportamiento del backend requieren otras verific
 El backend conserva el Gateway y cuatro microservicios: acceso (identidad y relaciones), clínico (seguimiento, evaluación y atención médica), notificaciones y auditoría. Dashboard combina datos de otros módulos y no tiene microservicio propio. El módulo medical-care actualmente contiene presentación; no inventa documentos. Las condiciones asignadas se consultan en modo de solo lectura, con permisos vigentes y sin caché clínica. Push sigue pendiente.
 
 La validación estática no reemplaza las pruebas contra el servidor real. Ejecutar `npm run check:arch`, `npm test` y `npx tsc --noEmit` antes de cerrar cambios.
+
+## TI4-94: ficha médica de solo lectura
+
+El acceso común autentica al usuario y consulta `/me`; el rol `DOCTOR` solo se admite si `doctorStatus` es `VERIFIED`. La selección consume `/me/patients` y acepta únicamente relaciones vigentes de tipo `DOCTOR` para este rol. El Gateway vuelve a validar cada consulta. La ruta `app/ficha-clinica.tsx` delega en `medical-care/presentation`; `composition/configure/configure-clinical-record.ts` conecta el repositorio de atención. El médico no entra a las pantallas de registro de mediciones ni cambia permisos del paciente. La ficha revalida sesión y relación al entrar, volver a primer plano y actualizar. El resumen reutiliza el controlador de alertas y las condiciones existentes. Las secciones de consultas, tratamiento y documentos validan el contrato antes de publicar datos. Las descargas utilizan la ruta autenticada fija, no URLs arbitrarias, y un archivo temporal para exportar en dispositivos móviles. El usuario debe proteger los archivos que decida guardar fuera de la aplicación.

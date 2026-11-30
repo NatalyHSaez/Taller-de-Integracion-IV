@@ -1,3 +1,4 @@
+import '@/composition/configure/configure-clinical-record';
 import '@/composition/configure/configure-dashboard';
 import '@/composition/configure/configure-notifications';
 import '@/composition/configure/configure-monitoring';

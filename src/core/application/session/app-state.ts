@@ -4,7 +4,7 @@ import { ApiError } from '../../domain/errors';
 
 
 export type Permissions = { alerts: boolean; read: boolean; write: boolean };
-export type GlobalUser = { id: string; name: string; email: string; role: 'patient' | 'caregiver'; source: 'backend' };
+export type GlobalUser = { id: string; name: string; email: string; role: 'patient' | 'caregiver' | 'doctor'; source: 'backend' };
 export type GlobalPatient = { id: string; name: string; email: string };
 export type GlobalAppState = {
   user: GlobalUser | null;
@@ -30,14 +30,23 @@ let realPatients: LinkedPatient[] = [];
 let realSelectedPatientId: string | null = null;
 let realPatientsUserId: string | null = null;
 let realPatientsGeneration = -1;
+let realPatientsRole: GlobalUser['role'] | null = null;
+let linkedRequest = 0;
 const realPatientsListeners = new Set<() => void>();
 function notifyRealPatientsChange() {
   previousDerivedState = null;
   realPatientsListeners.forEach(listener => listener());
 }
 
-/** Nunca aceptar vínculos duplicados, incompletos ni de un rol distinto al cuidador. */
-export function checkLinkedPatients(raw: unknown): LinkedPatient[] {
+export function clinicalRole(user: ReturnType<typeof authSession.user>): GlobalUser['role'] | null {
+  if (user?.roles.includes('PATIENT')) return 'patient';
+  if (user?.roles.includes('CAREGIVER')) return 'caregiver';
+  if (user?.roles.includes('DOCTOR') && user.doctorStatus === 'VERIFIED') return 'doctor';
+  return null;
+}
+
+/** Nunca aceptar vínculos duplicados, incompletos ni de un rol distinto al solicitado. */
+export function checkLinkedPatients(raw: unknown, relationshipType: 'CAREGIVER' | 'DOCTOR' = 'CAREGIVER'): LinkedPatient[] {
   const invalid = () => new ApiError({
     code: 'INVALID_API_RESPONSE', message: 'El servidor devolvió vinculaciones inválidas.',
   });
@@ -47,8 +56,8 @@ export function checkLinkedPatients(raw: unknown): LinkedPatient[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw invalid();
     const link = item as Record<string, unknown>;
-    if (link.relationshipType === 'DOCTOR') continue;
-    if (link.relationshipType !== 'CAREGIVER' ||
+    if ((link.relationshipType === 'DOCTOR' || link.relationshipType === 'CAREGIVER') && link.relationshipType !== relationshipType) continue;
+    if (link.relationshipType !== relationshipType ||
         typeof link.patientId !== 'string' || !link.patientId ||
         typeof link.fullName !== 'string' || !link.fullName.trim() ||
         typeof link.relationshipId !== 'string' || !link.relationshipId ||
@@ -64,29 +73,34 @@ export function checkLinkedPatients(raw: unknown): LinkedPatient[] {
 async function loadRealPatients(): Promise<void> {
   if (authSession.mode() !== 'backend') return;
   const user = authSession.user();
-  if (!user?.roles.includes('CAREGIVER')) return;
+  const role = clinicalRole(user);
+  if (!user || (role !== 'caregiver' && role !== 'doctor')) return;
   const userId = user.id;
   const generation = authSession.generation();
+  const request = ++linkedRequest;
   try {
     if (!dependencies) {
       throw new ApiError({ code: 'APP_STATE_NOT_CONFIGURED', message: 'No se configuró la consulta de pacientes.' });
     }
-    const patients = checkLinkedPatients(await dependencies.listLinkedPatients());
-    if (authSession.mode() !== 'backend' ||
-        authSession.generation() !== generation || authSession.user()?.id !== userId) return;
+    const patients = checkLinkedPatients(await dependencies.listLinkedPatients(), role === 'doctor' ? 'DOCTOR' : 'CAREGIVER');
+    if (request !== linkedRequest || authSession.mode() !== 'backend' ||
+        authSession.generation() !== generation || authSession.user()?.id !== userId || clinicalRole(authSession.user()) !== role) return;
+    if (role === 'doctor' && (realPatientsGeneration !== generation || realPatientsUserId !== userId || realPatientsRole !== role)) realSelectedPatientId = null;
     realPatients = patients;
     realPatientsUserId = userId;
     realPatientsGeneration = generation;
+    realPatientsRole = role;
     if (!patients.some(p => p.patientId === realSelectedPatientId)) {
       realSelectedPatientId = patients.length === 1 ? patients[0].patientId : null;
     }
     notifyRealPatientsChange();
   } catch (error) {
-    if (authSession.mode() === 'backend' && authSession.generation() === generation &&
-        authSession.user()?.id === userId) {
+    if (request === linkedRequest && authSession.mode() === 'backend' && authSession.generation() === generation &&
+        authSession.user()?.id === userId && clinicalRole(authSession.user()) === role) {
       realPatients = [];
       realPatientsUserId = userId;
       realPatientsGeneration = generation;
+      realPatientsRole = role;
       realSelectedPatientId = null;
       dependencies?.clearClinicalCache();
       notifyRealPatientsChange();
@@ -106,10 +120,9 @@ export function permissionsFromCodes(codes: readonly string[] | null | undefined
 
 function deriveState(): GlobalAppState {
   const user = authSession.mode() === 'backend' ? authSession.user() : null;
-  const role = user?.roles.includes('PATIENT') ? 'patient'
-    : user?.roles.includes('CAREGIVER') ? 'caregiver' : null;
-  const belongsToCurrentUser = Boolean(user && role === 'caregiver' &&
-    realPatientsUserId === user.id && realPatientsGeneration === authSession.generation());
+  const role = clinicalRole(user);
+  const belongsToCurrentUser = Boolean(user && (role === 'caregiver' || role === 'doctor') &&
+    realPatientsUserId === user.id && realPatientsGeneration === authSession.generation() && realPatientsRole === role);
   const patients: GlobalPatient[] = belongsToCurrentUser
     ? realPatients.map(patient => ({ id: patient.patientId, name: patient.fullName, email: '' }))
     : [];
@@ -120,6 +133,8 @@ function deriveState(): GlobalAppState {
     ? realPatients.find(p => p.patientId === selectedPatient?.id) : undefined;
   const permissions = role === 'patient'
     ? { alerts: true, read: true, write: true, profile: true }
+    : role === 'doctor'
+    ? { alerts: Boolean(linked), read: Boolean(linked), write: false, profile: Boolean(linked) }
     : {
         ...permissionsFromCodes(linked?.permissions),
         profile: Boolean(linked?.permissions.includes('PATIENT_PROFILE_VIEW')),
@@ -154,8 +169,8 @@ export const appState = {
   selectPatient(patientId: string) {
     if (authSession.mode() !== 'backend') return;
     const user = authSession.user();
-    if (!user?.roles.includes('CAREGIVER') ||
-        realPatientsUserId !== user.id || realPatientsGeneration !== authSession.generation()) return;
+    if (!user || !['caregiver', 'doctor'].includes(clinicalRole(user) ?? '') ||
+        realPatientsUserId !== user.id || realPatientsGeneration !== authSession.generation() || realPatientsRole !== clinicalRole(user)) return;
     if (!realPatients.some(p => p.patientId === patientId)) return;
     realSelectedPatientId = patientId;
     notifyRealPatientsChange();

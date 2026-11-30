@@ -18,6 +18,15 @@ export function AccessBoundary({ children }: PropsWithChildren) {
 
   const isSelectPatient = path === "/select-patient";
 
+  // El médico no utiliza las pantallas de registro o administración del paciente.
+  if (user?.role === "doctor") {
+    if (isSelectPatient) return children;
+    if (path === "/ficha-clinica" && selectedPatient && permissions.profile) return children;
+    return <Redirect href={selectedPatient && permissions.profile ? "/ficha-clinica" : "/(auth)/select-patient"} />;
+  }
+  if (path === "/ficha-clinica" && user) return <Redirect href="/(tabs)" />;
+
+
   /*
    * Sin sesión solo pueden utilizarse:
    * - pantallas de autenticación;
