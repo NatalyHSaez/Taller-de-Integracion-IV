@@ -136,7 +136,7 @@ export default function SelectPatient() {
     <FlowPage
       title={loading && patients.length === 0
         ? 'Consultando tus pacientes…'
-        : patients.length > 0 ? '¿A quién acompañas hoy?' : 'Aún no tienes pacientes vinculados'}
+        : patients.length > 0 ? (user.role === 'doctor' ? 'Mis pacientes' : '¿A quién acompañas hoy?') : 'Aún no tienes pacientes vinculados'}
       subtitle={`Hola, ${user.name}. Solo puedes acceder a vínculos aprobados.`}>
 
       {linkedConfirmation && (
@@ -175,7 +175,7 @@ export default function SelectPatient() {
         <Card key={patient.id}>
           <Copy>{patient.name}</Copy>
           <Action
-            label={selecting === patient.id ? 'Verificando vínculo…' : 'Acompañar a este paciente'}
+            label={selecting === patient.id ? 'Verificando vínculo…' : user.role === 'doctor' ? 'Seleccionar paciente' : 'Acompañar a este paciente'}
             disabled={loading || Boolean(selecting) || loggingOut}
             onPress={() => void choose(patient.id)}
           />

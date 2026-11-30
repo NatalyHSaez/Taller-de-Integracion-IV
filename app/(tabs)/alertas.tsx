@@ -9,7 +9,6 @@ import { ThemedText } from '@/src/shared/presentation/components/themed-text';
 import { ThemedView } from '@/src/shared/presentation/components/themed-view';
 import { Colors } from '@/src/shared/presentation/theme';
 import { useAppState } from '@/src/core/presentation/session/use-app-state';
-import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { MOCK_ALERTS } from '@/src/modules/demo/infrastructure/mocks/api-data';
 import { type AlertsService, type PatientAlert } from '@/src/modules/evaluation/domain/alert';
@@ -37,18 +36,11 @@ const demoAlertsService: AlertsService = {
 export default function AlertasScreen() {
   const router = useRouter();
   const { selectedPatient, sessionMode } = useAppState();
-  const { user: authUser } = useAuth();
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
 
   const isBackend = sessionMode === 'backend';
-  const patientId = isBackend
-    ? authUser?.roles.includes('PATIENT')
-      ? authUser.id
-      : authUser?.roles.includes('CAREGIVER')
-        ? (selectedPatient?.id ?? null)
-        : null
-    : (selectedPatient?.id ?? null);
+  const patientId = selectedPatient?.id ?? null;
 
   const alerts = useMemo(
     () => createPatientAlerts(isBackend ? backendAlertsService : demoAlertsService),

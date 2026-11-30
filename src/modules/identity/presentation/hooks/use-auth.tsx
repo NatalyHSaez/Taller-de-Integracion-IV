@@ -1,6 +1,7 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import type { CurrentUserResponse } from '@/src/core/domain/contracts';
+import { appState } from '@/src/core/application/session/app-state';
 import { authSession } from '@/src/core/application/session/auth-session';
 import { authService } from '@/src/modules/identity/application/use-cases/auth-service';
 
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setLoading(true);
     try {
       await authService.restore();
+      await appState.loadRealPatients().catch(() => {});
     } catch {
       // Un fallo de red no debe dejar el indicador de carga bloqueado.
       // authService determina si los tokens se deben conservar o invalidar.

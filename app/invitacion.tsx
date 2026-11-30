@@ -7,7 +7,7 @@ import { appState } from '@/src/core/application/session/app-state';
 import { demo, type Invitation } from '@/src/modules/demo/infrastructure/demo-store';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 export default function InvitationScreen() {
@@ -20,6 +20,8 @@ export default function InvitationScreen() {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [realScannerOpen, setRealScannerOpen] = useState(false);
   const [linking, setLinking] = useState(false);
+  const linkingRef = useRef(false);
+  const scanHandled = useRef(false);
 
   function extractCode(value: string): string {
     const trimmed = value.trim();
@@ -40,15 +42,18 @@ export default function InvitationScreen() {
       setError('Debes permitir el uso de la cámara para escanear el QR. También puedes escribir el código.');
       return;
     }
+    scanHandled.current = false;
     setRealScannerOpen(true);
   }
-  async function linkRealPatient() {
-    if (linking) return;
+  async function linkRealPatient(value: string = code) {
+    if (linkingRef.current) return;
+    linkingRef.current = true;
+    setRealScannerOpen(false);
     setError('');
     setLinking(true);
 
     try {
-      await consumeLinkCode(extractCode(code));
+      await consumeLinkCode(extractCode(value));
 
       // Actualizar la lista real desde /me/patients.
       // El código ya fue consumido: un fallo de recarga no invalida el vínculo.
@@ -63,6 +68,7 @@ export default function InvitationScreen() {
           : 'No fue posible vincular al paciente.'
       );
     } finally {
+      linkingRef.current = false;
       setLinking(false);
     }
   }
@@ -79,6 +85,7 @@ export default function InvitationScreen() {
 
         <Action
           secondary
+          disabled={linking}
           label={realScannerOpen ? 'Cerrar cámara' : 'Escanear QR real'}
           onPress={() => {
             if (realScannerOpen) setRealScannerOpen(false);
@@ -92,9 +99,13 @@ export default function InvitationScreen() {
               facing="back"
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
               onBarcodeScanned={({ data }) => {
-                setCode(extractCode(data));
+                if (scanHandled.current || linkingRef.current) return;
+                scanHandled.current = true;
+                const scannedCode = extractCode(data);
+                setCode(scannedCode);
                 setRealScannerOpen(false);
                 setError('');
+                if (user?.role === 'doctor') void linkRealPatient(scannedCode);
               }}
             />
           </View>
@@ -102,12 +113,14 @@ export default function InvitationScreen() {
         {!!error && <Copy>{error}</Copy>}
 
         <Action
+          disabled={linking}
           label={linking ? 'Vinculando...' : 'Vincular paciente'}
           onPress={() => { if (!linking) void linkRealPatient(); }}
         />
 
         <Action
           secondary
+          disabled={linking}
           label="Volver a mis pacientes"
           onPress={() => router.replace('/(auth)/select-patient')}
         />

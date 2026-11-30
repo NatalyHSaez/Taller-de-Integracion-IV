@@ -16,7 +16,7 @@ import type { Measurement } from '@/src/modules/monitoring/domain/measurement';
  * Inicio igual muestra las mediciones. Cambiar de paciente descarta lo anterior.
  */
 
-export type HomeRole = 'patient' | 'caregiver';
+export type HomeRole = 'patient' | 'caregiver' | 'doctor';
 
 export type HomeErrorKind = 'forbidden' | 'session' | 'network';
 
@@ -92,6 +92,7 @@ export function createHomeSummary(deps: HomeSummaryDeps = backendHomeDeps) {
 
     const permissionsPromise = role === 'patient'
       ? Promise.resolve(true)
+      : role === 'doctor' ? Promise.resolve(false)
       : deps.caregiverPermissions(patientId).then((codes) => codes.includes('MEASUREMENT_CREATE')).catch(() => false);
     const alertsPromise = deps.openAlerts(patientId).then(pickPriorityAlert).catch(() => null);
 

@@ -11,5 +11,7 @@ export type LinkedPatient = {
 export type AppStateDependencies = {
   /** La respuesta se valida antes de conceder permisos o publicar datos. */
   listLinkedPatients: () => Promise<unknown>;
+  readLastPatient?: (userId: string) => Promise<string | null>;
+  saveLastPatient?: (userId: string, patientId: string) => Promise<void>;
   clearClinicalCache: () => void;
 };

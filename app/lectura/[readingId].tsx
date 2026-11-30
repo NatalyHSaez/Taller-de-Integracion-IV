@@ -53,13 +53,7 @@ export default function ReadingDetailScreen() {
 
   const isBackend = sessionMode === 'backend';
   // patientId activo: el propio paciente o el elegido por el cuidador.
-  const patientId = isBackend
-    ? authUser?.roles.includes('PATIENT')
-      ? authUser.id
-      : authUser?.roles.includes('CAREGIVER')
-        ? (selectedPatient?.id ?? null)
-        : null
-    : (selectedPatient?.id ?? null);
+  const patientId = selectedPatient?.id ?? null;
 
   const detail = useMemo(
     () => createReadingDetail(isBackend ? getPatientReading : demoReading),

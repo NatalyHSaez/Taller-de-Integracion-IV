@@ -14,6 +14,7 @@ export type GlobalAppState = {
   sessionMode: AuthSessionMode | null;
   isAuthenticated: boolean;
   hasSelectedPatient: boolean;
+  linkedPatientsReady: boolean;
 };
 
 let dependencies: AppStateDependencies | null = null;
@@ -72,14 +73,18 @@ async function loadRealPatients(): Promise<void> {
       throw new ApiError({ code: 'APP_STATE_NOT_CONFIGURED', message: 'No se configuró la consulta de pacientes.' });
     }
     const patients = checkLinkedPatients(await dependencies.listLinkedPatients(), user.roles.includes('DOCTOR') ? 'DOCTOR' : 'CAREGIVER');
+    const remembered = user.roles.includes('DOCTOR') &&
+      (realPatientsUserId !== userId || realPatientsGeneration !== generation)
+      ? await dependencies.readLastPatient?.(userId).catch(() => null) : null;
     if (authSession.mode() !== 'backend' ||
         authSession.generation() !== generation || authSession.user()?.id !== userId) return;
+    if (realPatientsUserId !== userId || realPatientsGeneration !== generation || !patients.some(p => p.patientId === realSelectedPatientId)) {
+      realSelectedPatientId = patients.find(p => p.patientId === remembered)?.patientId
+        ?? (patients.length === 1 ? patients[0].patientId : null);
+    }
     realPatients = patients;
     realPatientsUserId = userId;
     realPatientsGeneration = generation;
-    if (!patients.some(p => p.patientId === realSelectedPatientId)) {
-      realSelectedPatientId = patients.length === 1 ? patients[0].patientId : null;
-    }
     notifyRealPatientsChange();
   } catch (error) {
     if (authSession.mode() === 'backend' && authSession.generation() === generation &&
@@ -134,6 +139,7 @@ function deriveState(): GlobalAppState {
     sessionMode: user && role ? 'backend' : null,
     isAuthenticated: Boolean(user && role),
     hasSelectedPatient: Boolean(selectedPatient),
+    linkedPatientsReady: belongsToCurrentUser,
   };
 }
 
@@ -160,6 +166,9 @@ export const appState = {
         realPatientsUserId !== user.id || realPatientsGeneration !== authSession.generation()) return;
     if (!realPatients.some(p => p.patientId === patientId)) return;
     realSelectedPatientId = patientId;
+    if (user.roles.includes('DOCTOR')) {
+      void dependencies?.saveLastPatient?.(user.id, patientId).catch(() => {});
+    }
     notifyRealPatientsChange();
   },
 };

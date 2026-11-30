@@ -243,7 +243,7 @@ export const authService = {
   /** En backend nunca devuelve pacientes simulados. */
   async getPatients() {
     if (authSession.mode() !== "backend") return [];
-    if (authSession.user()?.roles.includes("CAREGIVER")) {
+    if (authSession.user()?.roles.some(role => role === "CAREGIVER" || role === "DOCTOR")) {
       await appState.loadRealPatients();
     }
     return appState.snapshot().patients;
