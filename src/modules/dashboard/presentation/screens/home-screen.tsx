@@ -338,7 +338,7 @@ function ResumenContent() {
 
         {priorityAlert && (
           <Pressable
-            accessibilityLabel="Ver alerta activa"
+            accessibilityLabel="Ver alerta sin leer"
             accessibilityRole="button"
             onPress={() => router.navigate('/alertas')}
             style={({ pressed }) => [
@@ -356,7 +356,7 @@ function ResumenContent() {
             />
             <View style={styles.alertCopy}>
               <ThemedText style={[styles.alertTitle, { color: StatusColors.warning.foreground }]}>
-                Tienes una alerta activa
+                Tienes una alerta sin leer
               </ThemedText>
               <ThemedText style={styles.alertMessage} numberOfLines={1}>
                 {priorityAlert.parametro}

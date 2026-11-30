@@ -16,6 +16,8 @@ import { useColorScheme } from "@/src/shared/presentation/hooks/use-color-scheme
 import { Stack, useRootNavigationState, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { startPushNavigation } from "@/src/modules/notifications/application/use-cases/push-navigation";
+import { NotificationBanner } from "@/src/modules/notifications/presentation/components/notification-banner";
+import { notificationPolling } from "@/src/modules/notifications/application/use-cases/notification-polling";
 import { useNotificationPolling } from "@/src/modules/notifications/presentation/hooks/use-notification-polling";
 import { startPushReception } from "@/src/modules/notifications/application/use-cases/push-reception";
 import {
@@ -37,7 +39,7 @@ function RootNavigator() {
   const rootKey = useRootNavigationState()?.key;
   const router = useRouter();
   useNotificationPolling();
-  useEffect(() => startPushReception(), []);
+  useEffect(() => startPushReception(() => notificationPolling.signal()), []);
   useEffect(() => {
     if (loading || !rootKey) return;
     return startPushNavigation(() => router.navigate("/notificaciones"));
@@ -145,6 +147,7 @@ function RootNavigator() {
           }}
         />
       </Stack>
+      <NotificationBanner />
 
       <StatusBar style="auto" />
     </ThemeProvider>

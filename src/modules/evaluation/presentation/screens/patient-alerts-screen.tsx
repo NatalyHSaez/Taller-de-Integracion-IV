@@ -29,7 +29,10 @@ export function PatientAlertsScreen() {
   const noAccess = sessionMode !== 'backend' || !patientId || !permissions.alerts;
   const { controller, state } = useSharedPatientAlerts();
   const conditions = usePatientConditions(!noAccess);
-  useFocusEffect(useCallback(() => { void controller.refresh(); }, [controller]));
+  useFocusEffect(useCallback(() => {
+    void controller.refresh();
+    return () => controller.close();
+  }, [controller]));
   const pendingScope = !noAccess && state.patientId !== patientId;
   const filtro = state.filter;
   const items = state.items;
@@ -38,7 +41,7 @@ export function PatientAlertsScreen() {
   const marcando = state.marking.length > 0;
   const error = state.error?.message ?? null;
   const errorMarcado = state.markError?.message ?? null;
-  const selected = !pendingScope && !noAccess && !error ? controller.selected() : null;
+  const selected = !pendingScope && !noAccess && !error ? state.selectedAlert : null;
   const onRefresh = () => { void controller.refresh(); void conditions.refresh(); };
   const marcarLeida = (id: string) => controller.markRead(id);
   const count = (status: 'OPEN' | 'READ') => noAccess || pendingScope || error ? undefined : status === 'OPEN' ? state.counts?.open : state.counts?.read;
@@ -50,7 +53,7 @@ export function PatientAlertsScreen() {
           <Pressable
             key={status}
             accessibilityRole="button"
-            accessibilityLabel={`${status === 'OPEN' ? 'Abiertas' : 'Leídas'}, ${count(status) ?? '–'}`}
+            accessibilityLabel={`${status === 'OPEN' ? 'No leídas' : 'Leídas'}, ${count(status) ?? '–'}`}
             accessibilityState={{ selected: filtro === status }}
             disabled={noAccess || marcando}
             onPress={() => { void controller.setFilter(status); }}
@@ -59,7 +62,7 @@ export function PatientAlertsScreen() {
               { backgroundColor: filtro === status ? theme.primary : theme.surface, borderColor: theme.border },
             ]}>
             <ThemedText style={{ color: filtro === status ? theme.onPrimary : theme.text, fontWeight: '600' }}>
-              {status === 'OPEN' ? 'Abiertas' : 'Leídas'} ({pendingScope ? '–' : count(status) ?? '–'})
+              {status === 'OPEN' ? 'No leídas' : 'Leídas'} ({pendingScope ? '–' : count(status) ?? '–'})
             </ThemedText>
           </Pressable>
         ))}
@@ -90,7 +93,7 @@ export function PatientAlertsScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <ThemedText accessibilityRole={error ? 'alert' : undefined} style={styles.emptyText}>
-                {error ?? (filtro === 'OPEN' ? 'No hay alertas abiertas.' : 'No hay alertas leídas.')}
+                {error ?? (filtro === 'OPEN' ? 'No hay alertas sin leer.' : 'No hay alertas leídas.')}
               </ThemedText>
               {error && (
                 <Pressable accessibilityRole="button" onPress={onRefresh}

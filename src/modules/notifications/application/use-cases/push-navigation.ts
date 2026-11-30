@@ -12,7 +12,7 @@ function canOpenNotifications(): boolean {
   const state = appState.snapshot();
   return currentSession() !== null && state.sessionMode === 'backend' &&
     state.user?.id === authSession.user()?.id &&
-    (state.user?.role === 'patient' || (state.user?.role === 'caregiver' && state.hasSelectedPatient));
+    (state.user?.role === 'patient' || state.user?.role === 'caregiver' || state.user?.role === 'doctor');
 }
 
 /** Solo permite abrir el listado propio; no retiene pulsaciones para un login posterior. */

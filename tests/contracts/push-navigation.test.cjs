@@ -54,9 +54,9 @@ test('navegación push: paciente restaurado puede abrir listado inicial y en viv
 test('navegación push: respuesta inicial tardía de otra sesión no abre listado',async t=>{
   reset(t);login();const n=source();let opens=0;const stop=startPushNavigation(()=>opens++);t.after(stop);await tick();authSession.clear();login('b');n.emit('initial');assert.equal(opens,0);n.emit('live');assert.equal(opens,1);authSession.clear();n.emit('live');assert.equal(opens,1);
 });
-test('navegación push: cuidador requiere selección previa y nunca cambia el paciente',async t=>{
+test('navegación push: bandeja propia no requiere selección y nunca cambia el paciente',async t=>{
   reset(t);login('caregiver',['CAREGIVER']);configureAppState({async listLinkedPatients(){return [{relationshipType:'CAREGIVER',patientId:'p1',fullName:'Paciente uno',relationshipId:'r1',permissions:[]},{relationshipType:'CAREGIVER',patientId:'p2',fullName:'Paciente dos',relationshipId:'r2',permissions:[]}];},clearClinicalCache(){}});
-  await appState.loadRealPatients();const n=source();let opens=0;const stop=startPushNavigation(()=>opens++);t.after(stop);await tick();n.emit('live');assert.equal(opens,0);assert.equal(appState.snapshot().selectedPatient,null);appState.selectPatient('p2');n.emit('live');assert.equal(opens,1);assert.equal(appState.snapshot().selectedPatient.id,'p2');login('doctor',['DOCTOR']);n.emit('live');assert.equal(opens,1);
+  await appState.loadRealPatients();const n=source();let opens=0;const stop=startPushNavigation(()=>opens++);t.after(stop);await tick();n.emit('live');assert.equal(opens,1);assert.equal(appState.snapshot().selectedPatient,null);appState.selectPatient('p2');n.emit('live');assert.equal(opens,2);assert.equal(appState.snapshot().selectedPatient.id,'p2');login('doctor',['DOCTOR']);n.emit('live');assert.equal(opens,2);
 });
 test('navegación push: desmontaje descarta callbacks e instalación tardía',async t=>{
   reset(t);login();const wait=deferred();let callback,removed=0,opens=0;configurePushNavigation({async subscribe(fn){callback=fn;await wait.promise;return ()=>removed++;}});

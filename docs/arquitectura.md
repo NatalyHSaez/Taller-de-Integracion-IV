@@ -130,10 +130,14 @@ El acceso común autentica al usuario y consulta `/me`; el rol `DOCTOR` solo se 
 
 ### TI4-96 — Gestión de alertas clínicas para el médico
 
-La ruta `/alertas-medicas` recibe el identificador del paciente seleccionado desde la ficha clínica. Solo permite médicos verificados con vínculo vigente y acceso a perfil, alertas y lecturas. Reutiliza el controlador de alertas compartido (TI4-89) para los filtros ALL, OPEN y READ, la actualización optimista y el contador del resumen. El resumen consulta las alertas abiertas independientemente del filtro activo. El médico abre el detalle sin cambiar automáticamente el estado; la acción explícita de marcado utiliza el POST existente.
+La ruta `/alertas-medicas` recibe el identificador del paciente seleccionado desde la ficha clínica. Solo permite médicos verificados con vínculo vigente y acceso a perfil, alertas y lecturas. Reutiliza el controlador de alertas compartido (TI4-89) para los filtros ALL, OPEN y READ, la actualización optimista y el contador del resumen. El resumen consulta las alertas no leídas (OPEN) independientemente del filtro activo. En la interfaz, OPEN se presenta como «No leída» y READ como «Leída»; estos estados no indican resolución clínica. El médico abre el detalle sin cambiar automáticamente el estado; la acción explícita de marcado utiliza el POST existente.
 
 La lectura asociada se obtiene por su `readingId` mediante el puerto de seguimiento y se valida contra el paciente y la sesión activa. Se revalida la identidad y el vínculo al entrar y al volver a primer plano. La ruta existente de detalle de lectura admite médicos solo con `patientId` coincidente y sin confirmación ni escritura. El contrato actual no identifica la medición causal ni devuelve el rango clínico aplicado: se muestran todas las mediciones de la lectura y no se infieren umbrales a partir de límites técnicos.
 
 ### TI4-90 — Polling de notificaciones internas
 
 El controlador `notification-polling.ts` depende del puerto de notificaciones y de un reloj y ciclo de vida inyectados. El hook de presentación traduce AppState/visibilidad web y la raíz inicia un único ciclo. La UI consume el mismo contador observable aislado por usuario y generación de sesión, también en la bandeja médica. Los totales proceden de los filtros `pending` y `sent` del Gateway, sin simular un endpoint ni guardar datos clínicos. Los errores 401/403 limpian la caché. El registro y la entrega remota siguen pendientes del contrato de Integración II; ver `docs/notificaciones.md`.
+
+### TI4-91
+
+El detector de novedades pertenece al dominio de notificaciones; el controlador de polling conserva la observación y la navegación autorizada mediante el repositorio y almacén compartidos. La presentación monta un banner reactivo en la raíz y el detalle realiza el marcado al enfocarse. No se incorporan adaptadores HTTP duplicados, ni se utiliza contenido de payload push como dato clínico.

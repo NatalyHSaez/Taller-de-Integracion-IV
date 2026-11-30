@@ -1,11 +1,12 @@
 import { authSession } from '@/src/core/application/session/auth-session';
 import { notificationsRepository } from '../ports/notifications-port';
-import type { NotificationsApi } from '../../domain/notification';
+import { createNotificationBannerDetector } from '../../domain/notification-banner';
+import type { AppNotification, NotificationsApi } from '../../domain/notification';
 import { notificationsStore, classifyNotificationError } from './notifications';
 
 export const NOTIFICATION_POLL_INTERVAL_MS = 30_000;
 type Owner = { id: string; revision: number };
-type CountState = { owner: Owner | null; count: number | null };
+type CountState = { owner: Owner | null; count: number | null; banner: AppNotification | null };
 type Lifecycle = { isActive(): boolean; subscribe(listener: () => void): () => void };
 type Clock = { schedule(fn: () => void, ms: number): () => void };
 const sameOwner = (a: Owner | null, b: Owner | null) => a?.id === b?.id && a?.revision === b?.revision;
@@ -24,12 +25,13 @@ export function createNotificationPolling(deps: {
   store: typeof notificationsStore;
   clock?: Clock;
 }) {
-  let state: CountState = { owner: null, count: null };
+  let state: CountState = { owner: null, count: null, banner: null };
+  let requestCurrent: (() => void) | null = null;
   let stopCurrent: (() => void) | null = null;
   const listeners = new Set<() => void>();
-  const publish = (owner: Owner | null, count: number | null) => {
-    if (sameOwner(state.owner, owner) && state.count === count) return;
-    state = { owner, count }; listeners.forEach(fn => fn());
+  const publish = (owner: Owner | null, count: number | null, banner: AppNotification | null = null) => {
+    if (sameOwner(state.owner, owner) && state.count === count && state.banner === banner) return;
+    state = { owner, count, banner }; listeners.forEach(fn => fn());
   };
   function start(lifecycle: Lifecycle): () => void {
     stopCurrent?.();
@@ -43,6 +45,7 @@ export function createNotificationPolling(deps: {
     let marking = false;
     let denied = false;
     let fingerprint: string | null = null;
+    const detector = createNotificationBannerDetector();
     let cancelTimer: (() => void) | null = null;
     const cancel = () => { cancelTimer?.(); cancelTimer = null; };
     const bound = () => !!owner && deps.store.isOwner(owner.id, owner.revision);
@@ -75,7 +78,12 @@ export function createNotificationPolling(deps: {
         const next = JSON.stringify([p.total, p.items[0]?.id ?? null, s.total, s.items[0]?.id ?? null]);
         const changed = fingerprint !== next;
         fingerprint = next;
-        publish(target, count);
+        const heads = [...p.items, ...s.items];
+        const newest = detector.observe(heads);
+        const previous = state.banner;
+        const stillUnread = previous && heads.some(n => n.id === previous.id) &&
+          deps.store.get(previous.id)?.status !== 'read' ? previous : null;
+        publish(target, count, newest ?? stillUnread);
         // No interrumpir paginación o marcado. Solo renovar el listado si cambia
         // el conjunto observado o al regresar a primer plano. El contador es independiente.
         if ((force || changed) && bound()) {
@@ -87,7 +95,7 @@ export function createNotificationPolling(deps: {
         // Un total desconocido no equivale a cero. Nunca publicar datos de otra sesión.
         publish(target, null); fingerprint = null;
         const error = classifyNotificationError(cause);
-        if ((error.kind === 'session' || error.kind === 'forbidden') && bound()) deps.store.clearUnauthorized(error);
+        if (error.kind === 'session' || error.kind === 'forbidden') { detector.reset(); if (bound()) deps.store.clearUnauthorized(error); }
       } finally {
         running = false;
         if (eligible()) {
@@ -104,8 +112,9 @@ export function createNotificationPolling(deps: {
       if (!changed && active === nextActive) return;
       serial++; cancel(); pending = false; refreshList = false;
       owner = next; active = nextActive;
+      if (!active) publish(owner, state.count, null);
       if (changed) {
-        marking = false; denied = false; fingerprint = null;
+        marking = false; denied = false; fingerprint = null; detector.reset();
         publish(owner, null);
         // El hook de lista no siempre está montado al cerrar sesión.
         if (deps.store.getState().ownerId && !bound()) deps.store.clearOwner();
@@ -122,9 +131,11 @@ export function createNotificationPolling(deps: {
       }
       const finished = marking && !nowMarking;
       marking = nowMarking;
+      if (state.banner && (s.marking.includes(state.banner.id) || deps.store.get(state.banner.id)?.status === 'read'))
+        publish(owner, state.count, null);
       const nowDenied = s.error?.kind === 'session' || s.error?.kind === 'forbidden' || s.markError?.kind === 'session' || s.markError?.kind === 'forbidden';
       if (nowDenied && !denied) {
-        serial++; publish(owner, null); fingerprint = null;
+        serial++; publish(owner, null); fingerprint = null; detector.reset();
       }
       denied = nowDenied;
       if (finished) request();
@@ -138,16 +149,34 @@ export function createNotificationPolling(deps: {
     const initialOwner = deps.owner();
     if (existing && (!initialOwner || !deps.store.isOwner(initialOwner.id, initialOwner.revision))) deps.store.clearOwner();
     sync();
+    requestCurrent = () => request();
     const stop = () => {
       if (stopped) return;
       stopped = true; serial++; cancel(); pending = false;
       unsubOwner(); unsubLife(); unsubStore(); publish(null, null);
-      if (stopCurrent === stop) stopCurrent = null;
+      if (stopCurrent === stop) { stopCurrent = null; requestCurrent = null; }
     };
     stopCurrent = stop;
     return stop;
   }
-  return { start, snapshot: () => state, subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; } };
+  return { start,
+    signal() { requestCurrent?.(); },
+    dismiss(id: string, ownerId: string, revision: number) {
+      if (state.banner?.id === id && sameOwner(state.owner, { id: ownerId, revision })) publish(state.owner, state.count, null);
+    },
+    async openBanner(id: string, ownerId: string, revision: number): Promise<boolean> {
+      const target = { id: ownerId, revision };
+      const item = state.banner;
+      const valid = () => sameOwner(state.owner, target) && sameOwner(deps.owner(), target) && state.banner?.id === id;
+      if (!item || !valid()) return false;
+      try {
+        await deps.store.setOwner(ownerId, deps.repository(), revision);
+        if (!valid() || !deps.store.rememberObserved(ownerId, revision, item)) return false;
+        publish(target, state.count, null);
+        return true;
+      } catch { return false; }
+    },
+    snapshot: () => state, subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; } };
 }
 
 export const notificationPolling = createNotificationPolling({

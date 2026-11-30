@@ -14,7 +14,7 @@ function dispose(remove: (() => void) | null): void {
 }
 
 /** Ciclo de vida del listener mientras existe una sesión backend. No navega ni registra dispositivos. */
-export function startPushReception(): () => void {
+export function startPushReception(onSignal?: () => void): () => void {
   let stopped = false;
   let key: string | null = null;
   let sequence = 0;
@@ -58,7 +58,9 @@ export function startPushReception(): () => void {
     void Promise.resolve().then(() => {
       if (!valid()) return null;
       return port.subscribe(() => {
-        if (!valid() || !notificationsStore.isOwner(owner.id, owner.revision)) return;
+        if (!valid()) return;
+        if (onSignal) { onSignal(); return; }
+        if (!notificationsStore.isOwner(owner.id, owner.revision)) return;
         pending = true;
         drain();
       });

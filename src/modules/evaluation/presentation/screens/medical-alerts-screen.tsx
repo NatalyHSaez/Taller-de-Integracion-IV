@@ -16,7 +16,7 @@ import type { AlertFilter, PatientAlert } from '../../domain/alert';
 
 const date = (value: string) => new Date(value).toLocaleString('es-CL');
 const filters: { value: AlertFilter; label: string }[] = [
-  { value: 'ALL', label: 'Todas' }, { value: 'OPEN', label: 'Abiertas' }, { value: 'READ', label: 'Leídas' },
+  { value: 'ALL', label: 'Todas' }, { value: 'OPEN', label: 'No leídas' }, { value: 'READ', label: 'Leídas' },
 ];
 function ReadingPreview({ patientId, readingId, onOpen }: { patientId: string; readingId: string; onOpen: () => void }) {
   const [state, setState] = useState<{ data: ReadingResponse | null; loading: boolean; error: string }>({ data: null, loading: true, error: '' });
@@ -46,7 +46,7 @@ function AlertInfo({ alert }: { alert: PatientAlert }) {
   const severity = severityOf(alert.severity);
   return <><ThemedText style={{ color: severity.colors.foreground, fontWeight: '700' }}>{severity.label}</ThemedText>
     <Copy>{alert.explanation || 'Explicación no informada.'}</Copy><Copy>Regla: {alert.ruleCode}</Copy>
-    <Copy>Generada: {date(alert.createdAt)}</Copy><Copy>{alert.status === 'OPEN' ? 'Abierta' : 'Leída'}{alert.readAt ? ` · ${date(alert.readAt)}` : ''}</Copy></>;
+    <Copy>Generada: {date(alert.createdAt)}</Copy><Copy>{alert.status === 'OPEN' ? 'No leída' : 'Leída'}{alert.readAt ? ` · ${date(alert.readAt)}` : ''}</Copy></>;
 }
 function MedicalAlerts({ patientId }: { patientId: string }) {
   const router = useRouter(); const { selectedPatient } = useAppState();
@@ -71,13 +71,13 @@ function MedicalAlerts({ patientId }: { patientId: string }) {
     return () => { subscription.remove(); serial.current++; setReady(false); controller.close(); };
   }, [verify, controller]));
   const current = ready && state.patientId === patientId && !state.error;
-  const selected = current ? controller.selected() : null;
+  const selected = current ? state.selectedAlert : null;
   const busy = state.loading || state.refreshing || state.marking.length > 0;
   const back = () => { controller.close(); if (router.canGoBack()) router.back(); else router.replace('/ficha-clinica'); };
   return <FlowPage title="Alertas clínicas" subtitle={ready ? selectedPatient?.name : 'Verificando acceso médico'}>
     <Action secondary label="Volver a la ficha clínica" onPress={back} />
     {!ready ? <Card><Copy>{error || 'Comprobando sesión y vínculo vigente…'}</Copy>{!!error && <Action label="Reintentar" onPress={() => void verify()} />}</Card> : <>
-      <Copy>Alertas abiertas: {current && state.counts ? state.counts.open : 'No disponible'}</Copy>
+      <Copy>Alertas no leídas: {current && state.counts ? state.counts.open : 'No disponible'}</Copy>
       <Action secondary disabled={busy} label="Actualizar alertas" onPress={() => void verify()} />
       {state.error && <Card><Copy>{state.error.message}</Copy><Action label="Reintentar" onPress={() => void verify()} /></Card>}
       {current && (selected ? <>
@@ -91,7 +91,7 @@ function MedicalAlerts({ patientId }: { patientId: string }) {
           onOpen={() => { const readingId = selected.readingId; if (readingId) router.push({ pathname: '/lectura/[readingId]', params: { readingId, patientId } }); }} /> : <Copy>No se informó una lectura asociada.</Copy>}
       </> : <>
         <View style={{ flexDirection: 'row', gap: 8 }}>{filters.map(filter => <View style={{ flex: 1 }} key={filter.value}><Action disabled={busy} secondary={state.filter !== filter.value} label={filter.label} onPress={() => void controller.setFilter(filter.value)} /></View>)}</View>
-        {state.loading ? <Copy>Consultando alertas…</Copy> : state.items.length === 0 ? <Copy>No hay alertas para este filtro.</Copy> : state.items.map(alert => <Card key={alert.id}><AlertInfo alert={alert} />
+        {state.loading ? <Copy>Consultando alertas…</Copy> : state.items.length === 0 ? <Copy>{state.filter === 'OPEN' ? 'No hay alertas sin leer.' : state.filter === 'READ' ? 'No hay alertas leídas.' : 'No hay alertas.'}</Copy> : state.items.map(alert => <Card key={alert.id}><AlertInfo alert={alert} />
           <Action secondary disabled={busy} label="Revisar alerta" onPress={() => controller.open(alert.id, { markAsRead: false })} /></Card>)}
         {state.markError && <Copy>{state.markError.message}</Copy>}
       </>)}

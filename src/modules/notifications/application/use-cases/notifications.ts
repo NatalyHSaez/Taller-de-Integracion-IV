@@ -263,9 +263,9 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
             // Los filtros técnicos cambian la paginación del backend al marcar;
             // el filtro unread consulta todas las notificaciones, así que su
             // posición en ese conjunto NO cambia.
-            if (state.filter !== 'unread') position = Math.max(0, position - 1);
+            if (state.filter !== 'unread' && state.items.some(n => n.id === id)) position = Math.max(0, position - 1);
             set({ items: state.items.filter((n) => n.id !== id),
-              total: state.filter === 'unread' ? state.total : Math.max(0, state.total - 1) });
+              total: state.filter === target.status ? Math.max(0, state.total - 1) : state.total });
           } else {
             set({ items: state.items.map((n) => (n.id === id ? updated : n)) });
           }
@@ -289,6 +289,15 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
       })();
       inFlight.set(id, action);
       return action;
+    },
+
+    /** Incorpora una notificación obtenida de una página real del sondeo, no de un payload push. */
+    rememberObserved(ownerId: string, revision: number, item: AppNotification): boolean {
+      if (state.ownerId !== ownerId || state.ownerRevision !== revision || !api || state.error ||
+          state.markError?.kind === 'forbidden' || state.markError?.kind === 'session' ||
+          state.markError?.id === item.id && state.markError.kind === 'not_found') return false;
+      if (!cache.has(item.id)) { cache.set(item.id, item); set({}); }
+      return true;
     },
 
     /** Notificación ya listada (no existe GET individual en el backend). */

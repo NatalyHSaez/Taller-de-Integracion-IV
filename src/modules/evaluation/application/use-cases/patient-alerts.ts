@@ -52,6 +52,8 @@ export type AlertsState = {
   markError: { alertId: string; kind: AlertErrorKind; message: string } | null;
   /** Alerta abierta en el detalle (datos de la lista). */
   selectedId: string | null;
+  /** Detalle observable incluso si desaparece del filtro OPEN al marcarse. */
+  selectedAlert: PatientAlert | null;
 };
 
 const countsOf = (alerts: PatientAlert[]): AlertCounts => ({
@@ -93,6 +95,7 @@ export function createPatientAlerts(service: AlertsService, options: { initialFi
     marking: [],
     markError: null,
     selectedId: null,
+    selectedAlert: null,
   };
   let generation = 0;
   let patientGeneration = 0;
@@ -102,7 +105,11 @@ export function createPatientAlerts(service: AlertsService, options: { initialFi
   const listeners = new Set<() => void>();
 
   const set = (patch: Partial<AlertsState>) => {
-    state = { ...state, ...patch };
+    const next = { ...state, ...patch };
+    next.selectedAlert = next.selectedId && !next.error
+      ? all.find(a => a.id === next.selectedId) ?? next.items.find(a => a.id === next.selectedId) ?? null
+      : null;
+    state = next;
     listeners.forEach((listener) => listener());
   };
 
@@ -263,8 +270,7 @@ export function createPatientAlerts(service: AlertsService, options: { initialFi
       set({ selectedId: null });
     },
     selected(): PatientAlert | null {
-      if (!state.selectedId) return null;
-      return all.find((a) => a.id === state.selectedId) ?? state.items.find((a) => a.id === state.selectedId) ?? null;
+      return state.selectedAlert;
     },
   };
   return controller;

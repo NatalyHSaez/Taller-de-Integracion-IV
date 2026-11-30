@@ -243,7 +243,7 @@ export default function TabLayout() {
         name="alertas"
         options={{
           title: "Alertas",
-          tabBarAccessibilityLabel: count === undefined ? "Ir a Alertas" : `Ir a Alertas, ${count} abiertas`,
+          tabBarAccessibilityLabel: count === undefined ? "Ir a Alertas" : `Ir a Alertas, ${count} sin leer`,
           tabBarBadge: count && count > 0 ? (count > 99 ? "99+" : count) : undefined,
           tabBarBadgeStyle: { backgroundColor: theme.danger, color: theme.onPrimary },
           tabBarIcon: ({ color, focused }) => (

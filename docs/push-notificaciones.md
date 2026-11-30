@@ -59,3 +59,7 @@ Antes de activar envío remoto es necesario acordar el payload, validar destinat
 ## TI4-90: alternativa de consulta periódica
 
 El sondeo de notificaciones internas y el contador global están implementados independientemente de push (ver `notificaciones.md`). No se activa un registro ficticio de instalaciones ni se persiste el token Expo cuando no existe contrato de registro/desregistro. Se conserva la comprobación explícita de permisos/token del Grupo 10. El envío real, la rotación, la desvinculación y el almacenamiento seguro de la asociación del token quedan sujetos a un contrato acordado y validado con Integración II. No se entrega push con la aplicación cerrada mediante polling.
+
+## TI4-91
+
+La recepción nativa existente puede solicitar un sondeo inmediato en primer plano. El banner interno se nutre exclusivamente del GET autenticado y no del payload de Expo. Las pulsaciones nativas mantienen la ruta fija de la bandeja; el contrato actual no tiene referencias de alerta o lectura, por lo que no se inventan deep links clínicos. El registro/desregistro, entrega push remota y navegación exacta desde el sistema quedan pendientes del contrato de Integra II y de pruebas con compilación nativa.

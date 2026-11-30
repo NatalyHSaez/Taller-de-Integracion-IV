@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useSyncExternalStore } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -17,6 +17,9 @@ import { useNotifications } from "@/src/modules/notifications/presentation/hooks
 import { ThemedText } from "@/src/shared/presentation/components/themed-text";
 import { ThemedView } from "@/src/shared/presentation/components/themed-view";
 import { useColorScheme } from "@/src/shared/presentation/hooks/use-color-scheme";
+import { useAppState } from '@/src/core/presentation/session/use-app-state';
+import { appState } from '@/src/core/application/session/app-state';
+import { notificationAlertDestination } from '../../application/use-cases/notification-destination';
 import { Colors } from "@/src/shared/presentation/theme";
 
 /**
@@ -43,12 +46,10 @@ export default function NotificacionDetalleScreen() {
     ownerReady && state.markError?.id === id ? state.markError.message : null;
 
   const goToList = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else router.replace("/notificaciones");
+    router.navigate("/notificaciones");
   }, [router]);
 
-  // A diferencia de la versión anterior de main, abrir el detalle NO marca
-  // automáticamente como leída: la acción requiere pulsar el botón.
+  // Marcar al abrir; conservar el botón de reintento si el servidor falla.
   const markRead = useCallback(async () => {
     if (
       !notification ||
@@ -69,6 +70,25 @@ export default function NotificacionDetalleScreen() {
       await store.refresh();
     }
   }, [expectedOwner, marking, listBusy, notification, ownerReady, sessionRevision, store]);
+
+  const app = useAppState();
+  const destination = notification ? notificationAlertDestination(notification, app) : null;
+  const attempted = useRef<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (!notification || !ownerReady || marking || listBusy || notification.status === 'read') return;
+    const key = JSON.stringify([expectedOwner, sessionRevision, id]);
+    if (attempted.current === key) return;
+    attempted.current = key;
+    void markRead();
+  }, [notification, ownerReady, marking, listBusy, expectedOwner, sessionRevision, id, markRead]));
+
+  const openAlerts = () => {
+    if (!notification || !store.isOwner(expectedOwner, sessionRevision)) return;
+    const route = notificationAlertDestination(notification, appState.snapshot());
+    if (route === '/alertas-medicas' && notification.patientId) {
+      router.push({ pathname: '/alertas-medicas', params: { patientId: notification.patientId } });
+    } else if (route === '/(tabs)/alertas') router.push(route);
+  };
 
   if (!expectedOwner) {
     return (
@@ -202,6 +222,14 @@ export default function NotificacionDetalleScreen() {
             </Pressable>
           )}
         </View>
+        {notification.type === 'ALERT' && (
+          <View style={styles.card}>
+            <ThemedText>El servidor no identifica la alerta exacta asociada a este aviso.</ThemedText>
+            {destination ? <Pressable accessibilityRole="button" onPress={openAlerts} style={[styles.button, { backgroundColor: theme.primary }]}>
+              <ThemedText style={[styles.buttonText, { color: theme.onPrimary }]}>Ver alertas del paciente</ThemedText>
+            </Pressable> : <ThemedText style={{ color: theme.mutedText }}>Selecciona el paciente correspondiente con permisos vigentes para consultar sus alertas.</ThemedText>}
+          </View>
+        )}
         <ThemedText style={[styles.note, { color: theme.mutedText }]}>
           {INTERNAL_NOTICE}
         </ThemedText>

@@ -32,12 +32,12 @@ export function severityOf(severity: string) {
 }
 
 export const STATUS_LABELS: Record<PatientAlert['status'], string> = {
-  OPEN: 'Sin leer',
+  OPEN: 'No leída',
   READ: 'Leída',
 };
 
 const FILTERS: { value: AlertFilter; label: string; icon: IconName; count: (c: NonNullable<AlertsState['counts']>) => number }[] = [
-  { value: 'OPEN', label: 'Sin leer', icon: 'bell-ring-outline', count: (c) => c.open },
+  { value: 'OPEN', label: 'No leídas', icon: 'bell-ring-outline', count: (c) => c.open },
   { value: 'READ', label: 'Leídas', icon: 'check-all', count: (c) => c.read },
   { value: 'ALL', label: 'Todas', icon: 'format-list-bulleted', count: (c) => c.all },
 ];
@@ -45,7 +45,7 @@ const FILTERS: { value: AlertFilter; label: string; icon: IconName; count: (c: N
 /** Título de la sección de la lista según el filtro elegido. */
 export const SECTION_TITLES: Record<AlertFilter, string> = {
   ALL: 'Todas tus alertas',
-  OPEN: 'Alertas sin leer',
+  OPEN: 'Alertas no leídas',
   READ: 'Alertas leídas',
 };
 
@@ -298,7 +298,7 @@ export function AlertDetail({
           </ThemedText>
           <ThemedText style={[styles.statusText, { color: severity.colors.foreground }]}>{severity.label}</ThemedText>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onClose} hitSlop={10} style={({ pressed }) => pressed && styles.pressed}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onClose} hitSlop={10} style={({ pressed }) => [styles.sheetClose, { backgroundColor: theme.surfaceMuted }, pressed && styles.pressed]}>
           <MaterialCommunityIcons name="close" size={24} color={theme.mutedText} />
         </Pressable>
       </View>
@@ -466,6 +466,7 @@ const styles = StyleSheet.create({
   sheet: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, gap: 14, padding: 20, paddingTop: 10 },
   sheetHandle: { alignSelf: 'center', borderRadius: 3, height: 5, width: 44 },
   sheetHeader: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  sheetClose: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   sheetTitle: { fontSize: 20, fontWeight: '700', lineHeight: 26 },
   explanation: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 14 },
   explanationText: { fontSize: 16, lineHeight: 23 },
