@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -32,8 +32,13 @@ export default function NotificacionDetalleScreen() {
   const { state, store, ownerId: expectedOwner, ownerReady, sessionRevision } = useNotifications();
 
   // No mostrar el contenido cacheado de otro usuario durante un cambio de sesión.
-  const notification = ownerReady && id ? store.get(id) : null;
+  const getNotification = useCallback(() =>
+    ownerReady && id && store.isOwner(expectedOwner, sessionRevision) ? store.get(id) : null,
+    [ownerReady, id, store, expectedOwner, sessionRevision],
+  );
+  const notification = useSyncExternalStore(store.subscribe, getNotification, getNotification);
   const marking = !!id && state.marking.includes(id);
+  const listBusy = state.loading || state.refreshing || state.loadingMore;
   const markError =
     ownerReady && state.markError?.id === id ? state.markError.message : null;
 
@@ -49,7 +54,7 @@ export default function NotificacionDetalleScreen() {
       !notification ||
       !ownerReady ||
       !store.isOwner(expectedOwner, sessionRevision) ||
-      marking ||
+      marking || listBusy ||
       notification.status === "read"
     )
       return;
@@ -63,7 +68,7 @@ export default function NotificacionDetalleScreen() {
       // Confirma el estado desde el servidor sin inventar un GET individual.
       await store.refresh();
     }
-  }, [expectedOwner, marking, notification, ownerReady, sessionRevision, store]);
+  }, [expectedOwner, marking, listBusy, notification, ownerReady, sessionRevision, store]);
 
   if (!expectedOwner) {
     return (
@@ -176,8 +181,8 @@ export default function NotificacionDetalleScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Marcar notificación como leída"
-              accessibilityState={{ disabled: marking, busy: marking }}
-              disabled={marking}
+              accessibilityState={{ disabled: marking || listBusy, busy: marking }}
+              disabled={marking || listBusy}
               onPress={() => void markRead()}
               style={[
                 styles.button,

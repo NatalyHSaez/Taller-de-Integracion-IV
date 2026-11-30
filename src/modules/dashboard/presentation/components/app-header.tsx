@@ -3,6 +3,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { NotificationBell } from '@/src/modules/notifications/presentation/components/notification-inbox';
 import { useAppState } from '@/src/core/presentation/session/use-app-state';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { Colors } from '@/src/shared/presentation/theme';
@@ -75,13 +76,7 @@ export function AppHeader({ title, subtitle, back = false }: { title?: string; s
         <Text style={[styles.subtitle, { color: theme.mutedText }]} numberOfLines={1}>{description}</Text>
       </View>
       <View style={styles.actions}>
-        <Pressable
-          accessibilityLabel="Abrir notificaciones"
-          accessibilityRole="button"
-          onPress={() => { if (pathname !== '/notificaciones') router.push('/notificaciones'); }}
-          style={styles.notificationButton}>
-          <MaterialCommunityIcons name="bell-outline" size={23} color={theme.primary} />
-        </Pressable>
+        <NotificationBell theme={theme} onPress={() => { if (pathname !== '/notificaciones') router.push('/notificaciones'); }} />
         <Pressable
           accessibilityLabel="Abrir perfil"
           accessibilityRole="button"
@@ -104,8 +99,6 @@ const styles = StyleSheet.create({
   headingCompact: { fontSize: 23, letterSpacing: -0.4, lineHeight: 30 },
   subtitle: { fontSize: 14, lineHeight: 20 },
   actions: { alignItems: 'center', flexDirection: 'row', gap: 8 },
-  notificationButton: { alignItems: 'center', height: 44, justifyContent: 'center', width: 40 },
-  notificationDot: { borderRadius: 5, height: 8, position: 'absolute', right: 5, top: 7, width: 8 },
   avatar: { alignItems: 'center', borderRadius: 23, borderWidth: StyleSheet.hairlineWidth, height: 46, justifyContent: 'center', width: 46 },
   avatarText: { fontSize: 14, fontWeight: '800' },
 });

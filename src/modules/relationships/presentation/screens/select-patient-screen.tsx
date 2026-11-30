@@ -1,3 +1,4 @@
+import { NotificationInboxAction } from '@/src/modules/notifications/presentation/components/notification-inbox';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -139,6 +140,8 @@ export default function SelectPatient() {
         ? 'Consultando tus pacientes…'
         : patients.length > 0 ? (isDoctor ? 'Mis pacientes' : '¿A quién acompañas hoy?') : 'Aún no tienes pacientes vinculados'}
       subtitle={`Hola, ${user.name}. Solo puedes acceder a vínculos aprobados.`}>
+
+      <NotificationInboxAction />
 
       {linkedConfirmation && (
         <Card>

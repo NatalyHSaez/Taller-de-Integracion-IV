@@ -1,3 +1,4 @@
+import { NotificationInboxAction } from '@/src/modules/notifications/presentation/components/notification-inbox';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { View, AppState as NativeAppState } from 'react-native';
@@ -123,6 +124,7 @@ function RecordContent({ patientId }: { patientId: string }) {
     return () => { subscription.remove(); request.current++; setReady(false); };
   }, [refresh]));
   return <FlowPage title="Ficha clínica" subtitle={ready ? selectedPatient?.name : 'Verificando acceso médico'}>
+    <NotificationInboxAction />
     <Action secondary label="Cambiar paciente" onPress={() => router.replace('/(auth)/select-patient')} />
     <Action secondary label="Actualizar ficha" onPress={() => void refresh()} />
     {!ready ? <Card><Copy>{error || 'Comprobando sesión y vínculo vigente…'}</Copy>{!!error && <Action label="Reintentar" onPress={() => void refresh()} />}</Card> : <>

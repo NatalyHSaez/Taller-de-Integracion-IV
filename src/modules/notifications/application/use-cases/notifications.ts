@@ -37,6 +37,7 @@ export function classifyNotificationError(cause: unknown): { kind: NotificationE
 
 export type NotificationsState = {
   ownerId: string | null;
+  ownerRevision: number;
   filter: NotificationFilter;
   items: AppNotification[];
   total: number;
@@ -69,6 +70,7 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
   void options.now;
   const initial: NotificationsState = {
     ownerId: null,
+    ownerRevision: -1,
     filter: 'unread',
     items: [],
     total: 0,
@@ -85,8 +87,6 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
   let state = initial;
   let api: NotificationsApi | null = null;
   let generation = 0;
-  // Distingue cierres y nuevos inicios de sesión del mismo usuario.
-  let ownerRevision = -1;
   /**
    * Posición alcanzada en el orden del backend para el filtro actual. Si una
    * notificación sale del filtro (por ejemplo, se marca leída estando en
@@ -109,7 +109,7 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
 
   /** El Gateway no expone status=unread: recorrer páginas reales hasta obtener
    * notificaciones no leídas (pending/sent) o llegar al final. */
-  async function loadPageGroup(startPosition: number, current: number): Promise<{
+  async function loadPageGroup(startPosition: number, current: number, allowed = () => true): Promise<{
     items: AppNotification[]; total: number; position: number;
   }> {
     if (!api) throw new Error('No existe una sesión de notificaciones.');
@@ -121,9 +121,10 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
     let allVisible: AppNotification[] = [];
     let total = 0;
     do {
+      if (current !== generation || !allowed()) break;
       const pageNumber = Math.floor(cursor / size) + 1;
       const page = await source.list({ page: pageNumber, size, status });
-      if (current !== generation) break;
+      if (current !== generation || !allowed()) break;
       pages++;
       total = page.total;
       // La posición es del conjunto devuelto por el servidor, no la lista
@@ -137,7 +138,7 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
     return { items: allVisible, total, position: cursor };
   }
 
-  async function loadFirst(mode: 'initial' | 'refresh'): Promise<void> {
+  async function loadFirst(mode: 'initial' | 'refresh', allowed = () => true): Promise<void> {
     if (!api || !state.ownerId) return;
     const current = ++generation;
     set(
@@ -146,8 +147,9 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
         : { loading: true, refreshing: false, loadingMore: false, error: null, loadMoreError: null, items: [], loaded: false, hasMore: false },
     );
     try {
-      const page = await loadPageGroup(0, current);
+      const page = await loadPageGroup(0, current, allowed);
       if (current !== generation) return;
+      if (!allowed()) { set({ loading: false, refreshing: false }); return; }
       remember(page.items);
       position = page.position;
       set({
@@ -160,14 +162,27 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
       });
     } catch (cause) {
       if (current !== generation) return;
-      set({ loading: false, refreshing: false, error: classifyNotificationError(cause) });
+      if (!allowed()) { set({ loading: false, refreshing: false }); return; }
+      const error = classifyNotificationError(cause);
+      if (error.kind === 'session' || error.kind === 'forbidden') clearUnauthorized(error);
+      else set({ loading: false, refreshing: false, error });
     }
   }
 
+  function clearOwner() {
+    generation++; api = null;
+    cache.clear(); inFlight.clear(); position = 0;
+    state = initial; listeners.forEach(listener => listener());
+  }
+  function clearUnauthorized(error: NonNullable<NotificationsState['error']>) {
+    generation++; cache.clear(); inFlight.clear(); position = 0;
+    set({ ...initial, ownerId: state.ownerId, ownerRevision: state.ownerRevision, filter: state.filter, error, loaded: true });
+  }
   return {
+    clearOwner, clearUnauthorized,
     getState: () => state,
     isOwner: (ownerId: string | null, revision: number) =>
-      ownerId !== null && state.ownerId === ownerId && ownerRevision === revision,
+      ownerId !== null && state.ownerId === ownerId && state.ownerRevision === revision,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -177,34 +192,33 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
 
     /** Usuario dueño de las notificaciones. Al cambiar, se descarta todo. */
     setOwner(ownerId: string | null, source: NotificationsApi, sessionRevision = 0): Promise<void> {
-      if (ownerId === state.ownerId && source === api && sessionRevision === ownerRevision) {
+      if (ownerId === state.ownerId && source === api && sessionRevision === state.ownerRevision) {
         return Promise.resolve();
       }
       generation++;
-      ownerRevision = sessionRevision;
       api = source;
       cache.clear();
       inFlight.clear();
       position = 0;
-      state = { ...initial, ownerId };
+      state = { ...initial, ownerId, ownerRevision: sessionRevision };
       listeners.forEach((listener) => listener());
       return ownerId ? loadFirst('initial') : Promise.resolve();
     },
 
     setFilter(filter: NotificationFilter): Promise<void> {
-      if (filter === state.filter && state.loaded) return Promise.resolve();
+      if (state.marking.length || (filter === state.filter && state.loaded)) return Promise.resolve();
       set({ filter, markError: null });
       return loadFirst('initial');
     },
 
-    refresh(): Promise<void> {
-      if (!state.ownerId || state.loading || state.refreshing) return Promise.resolve();
-      return loadFirst(state.loaded ? 'refresh' : 'initial');
+    refresh(allowed = () => true): Promise<void> {
+      if (!allowed() || !state.ownerId || state.loading || state.refreshing || state.loadingMore || state.marking.length > 0) return Promise.resolve();
+      return loadFirst(state.loaded ? 'refresh' : 'initial', allowed);
     },
 
     /** Página siguiente desde la posición alcanzada (sin duplicar ni omitir). */
     async loadMore(): Promise<void> {
-      if (!api || !state.ownerId || !state.hasMore || state.loadingMore || state.loading || state.refreshing) return;
+      if (!api || !state.ownerId || !state.hasMore || state.loadingMore || state.loading || state.refreshing || state.marking.length > 0) return;
       const current = generation;
       set({ loadingMore: true, loadMoreError: null });
       try {
@@ -220,7 +234,9 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
         });
       } catch (cause) {
         if (current !== generation) return;
-        set({ loadingMore: false, loadMoreError: classifyNotificationError(cause).message });
+        const error = classifyNotificationError(cause);
+        if (error.kind === 'session' || error.kind === 'forbidden') clearUnauthorized(error);
+        else set({ loadingMore: false, loadMoreError: error.message });
       }
     },
 
@@ -229,11 +245,12 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
       const pending = inFlight.get(id);
       if (pending) return pending;
       const target = cache.get(id);
-      if (!api || !target || target.status === 'read') return Promise.resolve();
+      if (!api || !target || target.status === 'read' || state.loading || state.refreshing || state.loadingMore) return Promise.resolve();
       const source = api;
       const current = generation;
       set({ marking: [...state.marking, id], markError: null });
-      const action = (async () => {
+      let action!: Promise<void>;
+      action = (async () => {
         try {
           await source.markRead(id);
           if (current !== generation) return;
@@ -255,13 +272,18 @@ export function createNotificationsStore(options: { pageSize?: number; now?: () 
         } catch (cause) {
           if (current !== generation) return;
           const error = classifyNotificationError(cause);
+          if (error.kind === 'session' || error.kind === 'forbidden') {
+            clearUnauthorized(error);
+            set({ markError: { id, ...error } });
+            return;
+          }
           if (error.kind === 'not_found') {
             cache.delete(id);
             set({ items: state.items.filter((n) => n.id !== id) });
           }
           set({ markError: { id, ...error } });
         } finally {
-          inFlight.delete(id);
+          if (inFlight.get(id) === action) inFlight.delete(id);
           if (current === generation) set({ marking: state.marking.filter((m) => m !== id) });
         }
       })();

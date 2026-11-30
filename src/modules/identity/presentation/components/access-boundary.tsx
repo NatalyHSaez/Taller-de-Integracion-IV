@@ -17,6 +17,9 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   const isPublicPage = path === "/invitacion";
 
   const isSelectPatient = path === "/select-patient";
+  const isOwnInbox = path === "/notificaciones" || path.startsWith("/notificacion/");
+  // La bandeja pertenece al usuario autenticado, no a un vínculo clínico.
+  if (user && sessionMode === "backend" && isOwnInbox) return children;
 
   // El médico no utiliza las pantallas de registro o administración del paciente.
   if (user?.role === "doctor") {
