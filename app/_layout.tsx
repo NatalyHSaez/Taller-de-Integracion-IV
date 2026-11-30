@@ -4,6 +4,7 @@ import '@/composition/configure/configure-monitoring';
 import '@/composition/configure/configure-relationships';
 import '@/composition/configure/configure-identity';
 import '@/composition/configure/configure-app-state';
+import { ConfiguredPatientAlertsProvider } from "@/composition/routes/patient-alerts-provider";
 import { AccessBoundary } from "@/src/modules/identity/presentation/components/access-boundary";
 import { AppHeader } from "@/src/modules/dashboard/presentation/components/app-header";
 import { Colors } from "@/src/shared/presentation/theme";
@@ -150,7 +151,9 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <AppStateProvider>
-        <RootNavigator />
+        <ConfiguredPatientAlertsProvider>
+          <RootNavigator />
+        </ConfiguredPatientAlertsProvider>
       </AppStateProvider>
     </AuthProvider>
   );

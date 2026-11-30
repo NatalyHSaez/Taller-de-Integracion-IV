@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/src/shared/presentation/components/themed-text';
-import { type AppTheme, BrandColors, StatusColors } from '@/src/shared/presentation/theme';
+import { type AppTheme, BrandColors, ClinicalSeverityColors, StatusColors } from '@/src/shared/presentation/theme';
 import type { AlertFilter, PatientAlert } from '@/src/modules/evaluation/domain/alert';
 import type { AlertsState } from '@/src/modules/evaluation/application/use-cases/patient-alerts';
 
@@ -16,19 +16,19 @@ import type { AlertsState } from '@/src/modules/evaluation/application/use-cases
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 type Tone = { background: string; foreground: string };
 
-/** Severidad tal como la informa el backend (BAJA…MUY_ALTA) o el mock (ADVERTENCIA…). */
+/** Severidad tal como la informa el backend (BAJA…MUY_ALTA) y estados informativos heredados. */
 const SEVERITY: Record<string, { label: string; colors: Tone; icon: IconName }> = {
-  BAJA: { label: 'Severidad baja', colors: StatusColors.info, icon: 'information-outline' },
-  MEDIA: { label: 'Severidad media', colors: StatusColors.warning, icon: 'alert-outline' },
-  ALTA: { label: 'Severidad alta', colors: StatusColors.danger, icon: 'alert-octagon-outline' },
-  MUY_ALTA: { label: 'Severidad muy alta', colors: StatusColors.danger, icon: 'alert-octagon' },
+  BAJA: { label: 'Severidad baja', colors: ClinicalSeverityColors.BAJA, icon: 'information-outline' },
+  MEDIA: { label: 'Severidad media', colors: ClinicalSeverityColors.MEDIA, icon: 'alert-outline' },
+  ALTA: { label: 'Severidad alta', colors: ClinicalSeverityColors.ALTA, icon: 'alert-octagon-outline' },
+  MUY_ALTA: { label: 'Severidad muy alta', colors: ClinicalSeverityColors.MUY_ALTA, icon: 'alert-octagon' },
   INFORMATIVA: { label: 'Informativa', colors: StatusColors.info, icon: 'information-outline' },
   ADVERTENCIA: { label: 'Advertencia', colors: StatusColors.warning, icon: 'alert-outline' },
   ALERTA: { label: 'Alerta', colors: StatusColors.danger, icon: 'alert-octagon-outline' },
 };
 
 export function severityOf(severity: string) {
-  return SEVERITY[severity] ?? { label: severity || 'Sin severidad', colors: StatusColors.neutral, icon: 'bell-outline' as IconName };
+  return SEVERITY[severity.toUpperCase()] ?? { label: severity || 'Sin severidad', colors: StatusColors.neutral, icon: 'bell-outline' as IconName };
 }
 
 export const STATUS_LABELS: Record<PatientAlert['status'], string> = {
@@ -270,6 +270,7 @@ export function AlertsEmpty({ state, theme, onRetry }: Pick<AlertsViewProps, 'st
 export function AlertDetail({
   alert,
   marking,
+  error,
   theme,
   onMarkRead,
   onOpenReading,
@@ -277,6 +278,7 @@ export function AlertDetail({
 }: {
   alert: PatientAlert;
   marking: boolean;
+  error?: string | null;
   theme: AppTheme;
   onMarkRead: (alertId: string) => void;
   onOpenReading: (readingId: string) => void;
@@ -308,7 +310,7 @@ export function AlertDetail({
       </View>
 
       <View style={[styles.infoList, { borderColor: theme.border }]}>
-        <Info icon={alert.status === 'OPEN' ? 'bell-ring-outline' : 'check-all'} label="Estado" value={STATUS_LABELS[alert.status]} theme={theme} />
+        <Info icon={alert.status === 'OPEN' ? 'bell-ring-outline' : 'check-all'} label="Estado" value={marking ? "Guardando lectura…" : STATUS_LABELS[alert.status]} theme={theme} />
         <Info icon="calendar-clock" label="Generada" value={formatDateTime(alert.createdAt)} theme={theme} />
         {alert.readAt && <Info icon="eye-check-outline" label="Leída" value={formatDateTime(alert.readAt)} theme={theme} />}
         {!!alert.ruleCode && <Info icon="clipboard-check-outline" label="Regla" value={alert.ruleCode} theme={theme} />}
@@ -321,6 +323,7 @@ export function AlertDetail({
         </ThemedText>
       </View>
 
+      {error && <ThemedText accessibilityRole="alert" style={{ color: theme.danger }}>{error}</ThemedText>}
       <View style={styles.sheetActions}>
         {alert.status === 'OPEN' && (
           <Pressable

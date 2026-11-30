@@ -1,5 +1,5 @@
 import type { ReadingEvaluation } from '../../domain/reading-query';
-import { StatusColors } from '@/src/shared/presentation/theme';
+import { ClinicalSeverityColors, StatusColors } from '@/src/shared/presentation/theme';
 
 /** Traduce únicamente los resultados recibidos; no interpreta mediciones. */
 export function evaluationPresentation(evaluation: ReadingEvaluation) {
@@ -9,5 +9,5 @@ export function evaluationPresentation(evaluation: ReadingEvaluation) {
     ALERTA: { label: 'Alerta', colors: StatusColors.danger },
   };
   const severities = { BAJA: 'Baja', MEDIA: 'Media', ALTA: 'Alta', MUY_ALTA: 'Muy alta' };
-  return { ...statuses[evaluation.status], severity: evaluation.severity === null ? null : severities[evaluation.severity] };
+  return { ...statuses[evaluation.status], colors: evaluation.severity === null ? statuses[evaluation.status].colors : ClinicalSeverityColors[evaluation.severity], severity: evaluation.severity === null ? null : severities[evaluation.severity] };
 }

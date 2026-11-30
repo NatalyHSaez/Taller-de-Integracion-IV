@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { Tabs, usePathname, useRouter } from "expo-router";
-import type { ComponentProps } from "react";
+import { Tabs, useFocusEffect, usePathname, useRouter } from "expo-router";
+import { useCallback, type ComponentProps } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppState } from "@/src/core/presentation/session/use-app-state";
+import { useSharedPatientAlerts } from "@/src/modules/evaluation/presentation/hooks/patient-alerts-context";
 import { HapticTab } from "@/src/shared/presentation/components/haptic-tab";
 import { useColorScheme } from "@/src/shared/presentation/hooks/use-color-scheme";
 import { BrandColors, Colors } from "@/src/shared/presentation/theme";
@@ -193,6 +194,11 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme === "dark" ? "dark" : "light"];
   const tint = theme.primary;
+  const { controller, state } = useSharedPatientAlerts();
+  const { selectedPatient, permissions, sessionMode } = useAppState();
+  const count = sessionMode === 'backend' && permissions.alerts &&
+    selectedPatient?.id === state.patientId && !state.error ? state.counts?.open : undefined;
+  useFocusEffect(useCallback(() => { void controller.refresh(); }, [controller]));
 
   return (
     <Tabs
@@ -247,7 +253,9 @@ export default function TabLayout() {
         name="alertas"
         options={{
           title: "Alertas",
-          tabBarAccessibilityLabel: "Ir a Alertas",
+          tabBarAccessibilityLabel: count === undefined ? "Ir a Alertas" : `Ir a Alertas, ${count} abiertas`,
+          tabBarBadge: count && count > 0 ? (count > 99 ? "99+" : count) : undefined,
+          tabBarBadgeStyle: { backgroundColor: theme.danger, color: theme.onPrimary },
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon color={color} focused={focused} name="alert-triangle" />
           ),

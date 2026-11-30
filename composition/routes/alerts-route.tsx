@@ -1,7 +1,6 @@
-import { backendAlertsService } from '@/src/modules/evaluation/infrastructure/api/alerts-api';
 import { PatientAlertsScreen } from '@/src/modules/evaluation/presentation/screens/patient-alerts-screen';
 
-/** Composición de la pantalla con el adaptador real. */
+/** La pantalla usa el controlador compartido configurado en la raíz. */
 export default function AlertasScreen() {
-  return <PatientAlertsScreen service={backendAlertsService} />;
+  return <PatientAlertsScreen />;
 }

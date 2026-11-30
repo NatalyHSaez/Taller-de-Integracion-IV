@@ -68,6 +68,8 @@ const Palette = {
   info600: '#3162A6',
   amber50: '#FCF3E2',
   amber600: '#C88A1E',
+  orange50: '#FFF0E5',
+  orange700: '#B54708',
   neutral50: '#F0F2F1',
 
   whiteOverlay08: '#FFFFFF14',
@@ -136,6 +138,14 @@ export const StatusColors = {
   danger: { background: Palette.red100, foreground: Palette.red600 },
   neutral: { background: Palette.neutral50, foreground: Palette.gray600 },
   invalid: { background: Palette.neutral50, foreground: Palette.gray550 },
+} as const;
+
+/** Severidad clínica recibida del servidor; distinta del estado de evaluación. */
+export const ClinicalSeverityColors = {
+  BAJA: StatusColors.normal,
+  MEDIA: StatusColors.warning,
+  ALTA: { background: Palette.orange50, foreground: Palette.orange700 },
+  MUY_ALTA: StatusColors.danger,
 } as const;
 
 export const Colors = {

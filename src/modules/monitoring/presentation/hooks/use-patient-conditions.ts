@@ -7,11 +7,11 @@ import { listPatientConditions } from '@/src/modules/monitoring/application/use-
 import type { PatientCondition } from '@/src/modules/monitoring/domain/patient-condition';
 
 type State = { key: string; items: PatientCondition[] | null; loading: boolean; error: string | null };
-export function usePatientConditions() {
+export function usePatientConditions(enabled = true) {
   const { user, selectedPatient, permissions, sessionMode } = useAppState();
   const generation = useSyncExternalStore(authSession.subscribe, authSession.generation, authSession.generation);
   const patientId = selectedPatient?.id;
-  const allowed = Boolean(sessionMode === 'backend' && user && patientId && permissions.read);
+  const allowed = Boolean(enabled && sessionMode === 'backend' && user && patientId && permissions.read);
   const key = JSON.stringify([generation, user?.id, patientId, allowed]);
   const [state, setState] = useState<State>({ key: '', items: null, loading: false, error: null });
   const sequence = useRef(0);

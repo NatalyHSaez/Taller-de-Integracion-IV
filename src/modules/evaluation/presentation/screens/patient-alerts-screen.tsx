@@ -1,22 +1,16 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { useAppState } from '@/src/core/presentation/session/use-app-state';
-import type { AlertsService } from '@/src/modules/evaluation/domain/alert';
-import { usePatientAlerts } from '@/src/modules/evaluation/presentation/hooks/use-patient-alerts';
-import { AlertDetail } from '@/src/modules/evaluation/presentation/components/alerts-view';
+import { useSharedPatientAlerts } from '@/src/modules/evaluation/presentation/hooks/patient-alerts-context';
+import { usePatientConditions } from '@/src/modules/monitoring/presentation/hooks/use-patient-conditions';
+import { AlertConditions } from '../components/alert-conditions';
+import { AlertDetail, severityOf } from '@/src/modules/evaluation/presentation/components/alerts-view';
 import { ThemedText } from '@/src/shared/presentation/components/themed-text';
 import { ThemedView } from '@/src/shared/presentation/components/themed-view';
-import { Colors, StatusColors } from '@/src/shared/presentation/theme';
+import { Colors } from '@/src/shared/presentation/theme';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
-
-const CLINICAL_COLORS: Record<string, { label: string; bg: string; fg: string }> = {
-  BAJA: { label: 'Baja', bg: StatusColors.info.background, fg: StatusColors.info.foreground },
-  MEDIA: { label: 'Media', bg: StatusColors.warning.background, fg: StatusColors.warning.foreground },
-  ALTA: { label: 'Alta', bg: StatusColors.danger.background, fg: StatusColors.danger.foreground },
-  MUY_ALTA: { label: 'Muy alta', bg: StatusColors.danger.background, fg: StatusColors.danger.foreground },
-};
-const FALLBACK_COLOR = { bg: StatusColors.neutral.background, fg: StatusColors.neutral.foreground };
 
 function dateLabel(value: string | null): string {
   if (!value) return 'Sin fecha';
@@ -25,16 +19,17 @@ function dateLabel(value: string | null): string {
   return new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-export function PatientAlertsScreen({ service }: { service: AlertsService }) {
+export function PatientAlertsScreen() {
   const router = useRouter();
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
-  const { user, selectedPatient, sessionMode, permissions } = useAppState();
+  const { selectedPatient, sessionMode, permissions } = useAppState();
 
   const patientId = selectedPatient?.id ?? '';
-  const noAccess = !patientId || !permissions.alerts;
-  const scope = `${sessionMode ?? '-'}:${user?.id ?? '-'}:${patientId}:${permissions.alerts}`;
-  const { controller, state } = usePatientAlerts(service, scope, noAccess ? null : patientId);
+  const noAccess = sessionMode !== 'backend' || !patientId || !permissions.alerts;
+  const { controller, state } = useSharedPatientAlerts();
+  const conditions = usePatientConditions(!noAccess);
+  useFocusEffect(useCallback(() => { void controller.refresh(); }, [controller]));
   const pendingScope = !noAccess && state.patientId !== patientId;
   const filtro = state.filter;
   const items = state.items;
@@ -44,9 +39,9 @@ export function PatientAlertsScreen({ service }: { service: AlertsService }) {
   const error = state.error?.message ?? null;
   const errorMarcado = state.markError?.message ?? null;
   const selected = !pendingScope && !noAccess && !error ? controller.selected() : null;
-  const onRefresh = () => { void controller.refresh(); };
+  const onRefresh = () => { void controller.refresh(); void conditions.refresh(); };
   const marcarLeida = (id: string) => controller.markRead(id);
-  const count = (status: 'OPEN' | 'READ') => status === 'OPEN' ? state.counts?.open : state.counts?.read;
+  const count = (status: 'OPEN' | 'READ') => noAccess || pendingScope || error ? undefined : status === 'OPEN' ? state.counts?.open : state.counts?.read;
 
   return (
     <ThemedView style={styles.container}>
@@ -73,7 +68,7 @@ export function PatientAlertsScreen({ service }: { service: AlertsService }) {
       {noAccess ? (
         <View style={styles.center}>
           <ThemedText style={styles.emptyText}>
-            Selecciona un paciente autorizado para consultar sus alertas.
+            {patientId && !permissions.alerts ? 'No tienes permiso para ver las alertas.' : 'Selecciona un paciente autorizado para consultar sus alertas.'}
           </ThemedText>
         </View>
       ) : ((cargando && !refrescando) || pendingScope) ? (
@@ -87,9 +82,11 @@ export function PatientAlertsScreen({ service }: { service: AlertsService }) {
           keyExtractor={(item) => item.id}
           contentContainerStyle={items.length === 0 || Boolean(error) ? styles.empty : styles.list}
           refreshControl={<RefreshControl refreshing={refrescando} onRefresh={onRefresh} tintColor={theme.primary} />}
-          ListHeaderComponent={errorMarcado ? (
-            <ThemedText accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{errorMarcado}</ThemedText>
-          ) : null}
+          ListHeaderComponent={<View style={styles.context}>
+            {!error && <AlertConditions items={conditions.items} loading={conditions.loading}
+              error={conditions.error} allowed={conditions.allowed} theme={theme} />}
+            {errorMarcado && <ThemedText accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{errorMarcado}</ThemedText>}
+          </View>}
           ListEmptyComponent={
             <View style={styles.center}>
               <ThemedText accessibilityRole={error ? 'alert' : undefined} style={styles.emptyText}>
@@ -104,9 +101,9 @@ export function PatientAlertsScreen({ service }: { service: AlertsService }) {
             </View>
           }
           renderItem={({ item }) => {
-            const severity = CLINICAL_COLORS[item.severity.toUpperCase()];
-            const color = severity ?? FALLBACK_COLOR;
-            const severityLabel = severity?.label ?? `Severidad: ${item.severity}`;
+            const severity = severityOf(item.severity);
+            const color = { bg: severity.colors.background, fg: severity.colors.foreground };
+            const severityLabel = severity.label;
             return (
               <View accessible accessibilityLabel={`Alerta ${severityLabel}. ${item.explanation}`}
                 style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border, borderLeftColor: color.fg }]}>
@@ -117,11 +114,11 @@ export function PatientAlertsScreen({ service }: { service: AlertsService }) {
                 <ThemedText style={styles.meta}>Regla: {item.ruleCode}</ThemedText>
                 <ThemedText style={styles.meta}>Generada: {dateLabel(item.createdAt)}</ThemedText>
                 <Pressable accessibilityRole="button" accessibilityLabel="Ver detalle de la alerta"
-                  onPress={() => controller.open(item.id)} style={[styles.retry, { borderColor: theme.border }]}>
+                  disabled={marcando} onPress={() => controller.open(item.id)} style={[styles.retry, { borderColor: theme.border }]}>
                   <ThemedText style={{ color: theme.primary }}>Ver detalle</ThemedText>
                 </Pressable>
                 {item.status === 'READ' ? (
-                  <ThemedText style={styles.meta}>Leída: {dateLabel(item.readAt)}</ThemedText>
+                  <ThemedText style={styles.meta}>{state.marking.includes(item.id) ? 'Guardando lectura…' : item.readAt ? `Leída: ${dateLabel(item.readAt)}` : 'Leída'}</ThemedText>
                 ) : (
                   <Pressable accessibilityRole="button" accessibilityLabel="Marcar alerta como leída"
                     disabled={Boolean(marcando) || cargando}
@@ -149,6 +146,7 @@ export function PatientAlertsScreen({ service }: { service: AlertsService }) {
             <AlertDetail
               alert={selected}
               marking={state.marking.includes(selected.id)}
+              error={state.markError?.alertId === selected.id ? state.markError.message : null}
               theme={theme}
               onMarkRead={(id) => void marcarLeida(id)}
               onOpenReading={(readingId) => {
@@ -170,6 +168,7 @@ const styles = StyleSheet.create({
   filter: { flex: 1, alignItems: 'center', borderRadius: 12, borderWidth: 1, paddingVertical: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   empty: { flexGrow: 1 },
+  context: { paddingHorizontal: 4 },
   emptyText: { textAlign: 'center' },
   list: { paddingHorizontal: 16, paddingBottom: 20, gap: 12 },
   card: { borderWidth: 1, borderLeftWidth: 4, borderRadius: 12, padding: 14, gap: 8 },

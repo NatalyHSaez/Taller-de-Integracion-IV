@@ -43,6 +43,7 @@ function fakeService(initial) {
       const found = db.alerts.find((a) => a.id === alertId);
       if (!found) throw apiError('ALERT_NOT_FOUND', 404);
       found.status = 'READ';
+      found.readAt = NOW.toISOString();
       return undefined; // 204 sin cuerpo
     },
   };
@@ -108,14 +109,16 @@ test('marcar como leída llama una sola vez, procesa 204 y actualiza sin recarga
   assert.deepEqual(alerts.getState().counts, { all: 3, open: 1, read: 2 });
 });
 
-test('en "Todas" la alerta queda marcada como leída con su fecha', async () => {
+test('en "Todas" la alerta queda marcada y la fecha se obtiene del siguiente GET', async () => {
   const service = fakeService(DATA);
   const alerts = createPatientAlerts(service, { now: () => NOW });
   await alerts.setPatient('p1');
   await alerts.markRead('a3');
   const a3 = alerts.getState().items.find((a) => a.id === 'a3');
   assert.equal(a3.status, 'READ');
-  assert.equal(a3.readAt, NOW.toISOString());
+  assert.equal(a3.readAt, null, '204 no contiene la fecha');
+  await alerts.refresh();
+  assert.equal(alerts.getState().items.find(a => a.id === 'a3').readAt, NOW.toISOString());
 });
 
 test('ALERT_NOT_FOUND quita la alerta y lo explica', async () => {
