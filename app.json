@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Taller-de-Integracion-IV",
-    "slug": "Taller-de-Integracion-IV",
+    "slug": "taller-integra-iv",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "cl.uct.inf.appdomicilia",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -42,6 +43,13 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "health-updates",
+          "enableBackgroundRemoteNotifications": false
+        }
+      ],
       "expo-sharing",
       [
         "expo-image-picker",
@@ -54,6 +62,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "dc8bb7c0-268e-44c9-b805-6013510c51dd"
+      }
     }
   }
 }

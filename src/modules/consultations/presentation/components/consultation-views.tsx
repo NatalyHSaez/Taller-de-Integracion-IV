@@ -10,13 +10,9 @@ import {
   type ConsultationActor,
   type ConsultationDocument,
 } from '@/src/modules/consultations/domain/consultation';
-import { fetchDocumentFile, shareDocumentFile } from '@/src/modules/care/infrastructure/document-file';
-import {
-  getConsultation,
-  listConsultationDocuments,
-  listPatientConsultations,
-} from '@/src/modules/consultations/infrastructure/consultations-api';
-import { getApiErrorMessage } from '@/src/core/infrastructure/http/errors';
+import { documentsGateway } from '@/src/modules/medical-care/application/ports/documents-port';
+import { consultationsGateway } from '@/src/modules/consultations/application/ports/consultations-port';
+import { getApiErrorMessage } from '@/src/core/domain/errors';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { Colors, StatusColors } from '@/src/shared/presentation/theme';
 
@@ -33,7 +29,7 @@ export function PatientConsultationsList({ actor }: { actor: ConsultationActor }
   const [error, setError] = useState('');
 
   useEffect(() => {
-    listPatientConsultations(actor.userId, 'FINALIZED')
+    consultationsGateway().listPatientConsultations(actor.userId, 'FINALIZED')
       .then((all) => setItems(patientVisibleConsultations(all, actor.userId)))
       .catch((cause) => setError(getApiErrorMessage(cause, 'No se pudieron cargar tus consultas.')));
   }, [actor.userId]);
@@ -75,8 +71,8 @@ export function ConsultationDetail({ consultationId, actor }: { consultationId: 
   const openDocument = async (document: ConsultationDocument) => {
     setOpeningId(document.id);
     try {
-      const uri = await fetchDocumentFile(document.id, document.fileName);
-      await shareDocumentFile(uri, document.mimeType, document.fileName);
+      const uri = await documentsGateway().fetchDocumentFile(document.id, document.fileName);
+      await documentsGateway().shareDocumentFile(uri, document.mimeType, document.fileName);
     } catch (cause) {
       Alert.alert('No se pudo abrir el documento', getApiErrorMessage(cause, 'Intenta nuevamente.'));
     } finally {
@@ -90,11 +86,11 @@ export function ConsultationDetail({ consultationId, actor }: { consultationId: 
     let active = true;
     (async () => {
       try {
-        const found = await getConsultation(consultationId);
+        const found = await consultationsGateway().getConsultation(consultationId);
         if (!active) return;
         setConsultation(found);
         if (found && canViewConsultation(found, actor)) {
-          setDocuments(await listConsultationDocuments(consultationId));
+          setDocuments(await consultationsGateway().listConsultationDocuments(consultationId));
         }
       } catch (cause) {
         if (active) setError(getApiErrorMessage(cause, 'No se pudo cargar la consulta.'));

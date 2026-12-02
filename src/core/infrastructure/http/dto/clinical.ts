@@ -1,5 +1,4 @@
 import type { ISODateTime, UUID } from './common';
-import type { PatientDocumentResponse } from './document';
 
 export type ConsultationStatus = 'DRAFT' | 'FINALIZED';
 
@@ -14,8 +13,16 @@ export type PrescriptionResponse = {
   createdAt: ISODateTime;
 };
 
-/** Documento adjunto, con la misma forma que devuelve el backend (ver document.ts). */
-export type ClinicalDocumentResponse = PatientDocumentResponse;
+export type ClinicalDocumentResponse = {
+  documentId: UUID;
+  consultationId: UUID;
+  patientId: UUID;
+  doctorId: UUID;
+  originalFilename: string;
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  sizeBytes: number;
+  createdAt: ISODateTime;
+};
 
 export type ConsultationAddendumResponse = {
   addendumId: UUID;

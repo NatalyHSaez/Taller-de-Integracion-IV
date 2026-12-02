@@ -1,3 +1,12 @@
+import '@/composition/configure/configure-dashboard';
+import '@/composition/configure/configure-notifications';
+import '@/composition/configure/configure-monitoring';
+import '@/composition/configure/configure-relationships';
+import '@/composition/configure/configure-identity';
+import '@/composition/configure/configure-app-state';
+import '@/composition/configure/configure-medical-care';
+import '@/composition/configure/configure-doctor-patients';
+import '@/composition/configure/configure-consultations';
 import { AccessBoundary } from "@/src/modules/identity/presentation/components/access-boundary";
 import { AppHeader } from "@/src/modules/dashboard/presentation/components/app-header";
 import { Colors } from "@/src/shared/presentation/theme";
@@ -71,6 +80,17 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
 
         <Stack.Screen
+          name="mis-pacientes"
+          options={{
+            headerShown: true,
+            title: "Mis pacientes",
+            header: () => (
+              <AppHeader title="Mis pacientes" subtitle="Resumen clínico de tus pacientes" />
+            ),
+          }}
+        />
+
+        <Stack.Screen
           name="consulta/nueva"
           options={{
             headerShown: true,
@@ -115,6 +135,50 @@ function RootNavigator() {
           options={{
             headerShown: true,
             title: "Detalle de lectura",
+          }}
+        />
+
+        <Stack.Screen
+          name="atencion/[consultationId]"
+          options={{
+            headerShown: true,
+            title: "Detalle de atención",
+            header: () => (
+              <AppHeader back title="Detalle de atención" subtitle="Información clínica y prescripciones" />
+            ),
+          }}
+        />
+
+        <Stack.Screen
+          name="atencion/nueva"
+          options={{
+            headerShown: true,
+            title: "Nueva atención",
+            header: () => (
+              <AppHeader back title="Nueva atención" subtitle="Crea el borrador de la consulta" />
+            ),
+          }}
+        />
+
+        <Stack.Screen
+          name="atencion/[consultationId]/editar"
+          options={{
+            headerShown: true,
+            title: "Editar atención",
+            header: () => (
+              <AppHeader back title="Editar atención" subtitle="Datos clínicos y prescripciones" />
+            ),
+          }}
+        />
+
+        <Stack.Screen
+          name="tratamiento"
+          options={{
+            headerShown: true,
+            title: "Tratamiento activo",
+            header: () => (
+              <AppHeader back title="Tratamiento activo" subtitle="Medicamentos e indicaciones vigentes" />
+            ),
           }}
         />
 

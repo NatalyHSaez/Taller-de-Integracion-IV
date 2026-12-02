@@ -11,7 +11,11 @@ import { useAppState } from '@/src/core/presentation/session/use-app-state';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { useDemo } from '@/src/modules/demo/presentation/use-demo';
 import { getDemoAlerts } from '@/src/modules/evaluation/infrastructure/demo-alerts';
+import { generateMeasurementsPdf, type MedicationInfo } from '@/src/modules/dashboard/infrastructure/generate-pdf';
+import { Alert as CrossPlatformAlert } from '@/src/modules/relationships/presentation/confirm-dialog';
 import type { Measurement, MeasurementType } from '@/src/modules/monitoring/domain/measurement';
+import type { PatientAlert } from '@/src/modules/evaluation/domain/alert';
+import type { PatientCondition } from '@/src/modules/monitoring/domain/patient-condition';
 
 import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import {
@@ -377,7 +381,10 @@ function CaregiverHome() {
             accessibilityLabel="Generar resumen PDF de mediciones"
             accessibilityRole="button"
             onPress={() => {
-              Alert.alert(
+              const patientName = isRealSession
+                ? (user?.name ?? selectedPatient?.name ?? 'Paciente')
+                : (selectedPatient?.name ?? 'Paciente');
+              CrossPlatformAlert.alert(
                 'Generar resumen PDF',
                 'Se generará un documento PDF con el resumen de todas tus mediciones registradas.',
                 [
@@ -385,11 +392,29 @@ function CaregiverHome() {
                   {
                     text: 'Generar PDF',
                     onPress: () => {
-                      Alert.alert(
-                        'Funcionalidad en desarrollo',
-                        'La generación del PDF estará disponible próximamente.',
-                        [{ text: 'Entendido' }],
-                      );
+                      // Recopilar datos clínicos para el informe
+                      const pdfMedications: MedicationInfo[] = [
+                        { name: 'Losartán', dose: '50 mg', frequencyHours: 12 },
+                      ];
+                      const pdfConditions: PatientCondition[] = [
+                        { conditionCode: 'HYPERTENSION', name: 'Hipertensión arterial', startedAt: null, status: 'ACTIVE' },
+                        { conditionCode: 'DIABETES_T2', name: 'Diabetes tipo 2', startedAt: null, status: 'ACTIVE' },
+                      ];
+                      const pdfRealAlerts: PatientAlert[] = homeReady && home.alert
+                        ? [home.alert]
+                        : [];
+
+                      void generateMeasurementsPdf({
+                        patientName,
+                        patientRut: (selectedPatient as any)?.rut,
+                        measurements: summaryMeasurements,
+                        alerts: [],
+                        realAlerts: pdfRealAlerts,
+                        conditions: pdfConditions,
+                        medications: pdfMedications,
+                      }).then(() => {
+                        router.navigate('/documentos');
+                      });
                     },
                   },
                 ],

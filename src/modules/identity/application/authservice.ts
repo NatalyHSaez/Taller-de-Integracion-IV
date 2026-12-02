@@ -19,16 +19,6 @@ function clearLocalSession() {
 setApiSessionHandlers({ refreshed: tokens => authSession.updateTokens(tokens), expired: clearLocalSession });
 let restoration: Promise<void> | null = null;
 
-/**
- * Los médicos no usan el store de demostración (solo admite pacientes y cuidadores).
- * Su identidad queda en authSession y en las pantallas de consultas.
- */
-function projectBackendUserToDemo(user: CurrentUserResponse): void {
-  if (!user.roles.includes("DOCTOR")) {
-    demo.startBackendSession(user);
-  }
-}
-
 async function restoreStoredSession() {
   const revision = apiSessionRevision();
   const [accessToken, refreshToken] = await Promise.all([getAccessToken(), getRefreshToken()]);
@@ -45,7 +35,7 @@ async function restoreStoredSession() {
     if (activeRevision !== apiSessionRevision()) return;
     ensureMobileRole(user);
     authSession.setUser(user);
-    projectBackendUserToDemo(user);
+    demo.startBackendSession(user);
   } catch (error) {
     if (activeRevision === apiSessionRevision()) {
       clearLocalSession();
@@ -61,15 +51,12 @@ function normalizeEmail(email: string): string {
 }
 
 /**
- * La aplicación móvil soporta pacientes, cuidadores y médicos.
+ * La aplicación móvil actualmente soporta
+ * pacientes y cuidadores.
  */
 function ensureMobileRole(user: CurrentUserResponse): void {
   validateLoginUser(user);
-  if (
-    user.roles.includes("PATIENT") ||
-    user.roles.includes("CAREGIVER") ||
-    user.roles.includes("DOCTOR")
-  ) {
+  if (user.roles.includes("PATIENT") || user.roles.includes("CAREGIVER")) {
     return;
   }
 
@@ -159,19 +146,18 @@ async function loginWithMock(
   const predefinedAccount = findMockAccount(email, password);
 
   /*
-   * Médico mock (solo desarrollo): se inicia sesión sin demo-store,
-   * porque el médico no existe en sus datos de demostración.
+   * Un médico mock no debe entrar al flujo
+   * móvil de paciente/cuidador.
    */
   if (predefinedAccount?.role === "DOCTOR") {
-    const doctor: CurrentUserResponse = {
-      id: predefinedAccount.userId,
-      fullName: `${predefinedAccount.firstName} ${predefinedAccount.lastName}`,
-      email: predefinedAccount.email,
-      roles: ["DOCTOR"],
-    };
-    const doctorTokens = createRuntimeMockTokens(doctor.id);
-    authSession.startMock(doctorTokens, doctor);
-    return doctorTokens;
+    throw new ApiError({
+      code: "FLOW_NOT_AVAILABLE",
+      message: "El acceso médico se probará desde el flujo profesional.",
+      details: {
+        role: "DOCTOR",
+      },
+      status: 409,
+    });
   }
 
   /*
@@ -285,7 +271,7 @@ async function loginWithBackend(
      * proyectamos la identidad real sobre
      * demo-store.
      */
-    projectBackendUserToDemo(user);
+    demo.startBackendSession(user);
 
     return tokens;
   } catch (error) {
@@ -357,7 +343,7 @@ export const authService = {
       ensureMobileRole(user);
 
       authSession.setUser(user);
-      projectBackendUserToDemo(user);
+      demo.startBackendSession(user);
 
       return user;
     }

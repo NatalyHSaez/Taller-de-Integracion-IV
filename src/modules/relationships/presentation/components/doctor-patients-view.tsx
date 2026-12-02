@@ -8,9 +8,10 @@ import {
   filterPatientsByName,
   paginate,
   DOCTOR_PAGE_SIZE,
-} from '@/src/modules/relationships/application/doctor-patients';
-import { getMePatients, type MyPatientResponse } from '@/src/modules/relationships/infrastructure/relationships-api';
-import { getApiErrorMessage } from '@/src/core/infrastructure/http/errors';
+} from '@/src/modules/relationships/application/use-cases/doctor-patients';
+import { relationshipsRepository } from '@/src/modules/relationships/application/ports/relationships-port';
+import type { MyPatientResponse } from '@/src/modules/relationships/domain/relationships';
+import { getApiErrorMessage } from '@/src/core/domain/errors';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { Colors } from '@/src/shared/presentation/theme';
 
@@ -28,7 +29,7 @@ export function DoctorPatientsView() {
   const load = () => {
     setLoading(true);
     setError('');
-    getMePatients()
+    relationshipsRepository().getMePatients()
       .then((items) => setPatients(doctorPatients(items)))
       .catch((cause) => setError(getApiErrorMessage(cause, 'No se pudieron cargar tus pacientes.')))
       .finally(() => setLoading(false));
@@ -36,7 +37,7 @@ export function DoctorPatientsView() {
 
   // Carga inicial: el estado solo cambia cuando llega la respuesta.
   useEffect(() => {
-    getMePatients()
+    relationshipsRepository().getMePatients()
       .then((items) => setPatients(doctorPatients(items)))
       .catch((cause) => setError(getApiErrorMessage(cause, 'No se pudieron cargar tus pacientes.')))
       .finally(() => setLoading(false));

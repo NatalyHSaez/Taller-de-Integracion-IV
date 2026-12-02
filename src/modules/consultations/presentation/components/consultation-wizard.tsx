@@ -14,22 +14,14 @@ import {
   WIZARD_STEPS,
   type WizardDraft,
   type WizardStep,
-} from '@/src/modules/consultations/application/consultation-wizard';
+} from '@/src/modules/consultations/application/use-cases/consultation-wizard';
 import {
   validateFinalization,
   validatePrescription,
   type Consultation,
   type Prescription,
 } from '@/src/modules/consultations/domain/consultation';
-import {
-  createConsultation,
-  finalizeConsultation,
-  getConsultation,
-  listConsultationDocuments,
-  savePrescriptions,
-  updateClinicalRecord,
-  uploadConsultationDocument,
-} from '@/src/modules/consultations/infrastructure/consultations-api';
+import { consultationsGateway } from '@/src/modules/consultations/application/ports/consultations-port';
 import {
   AttachmentSourceButtons,
   UploadProgress,
@@ -38,9 +30,10 @@ import {
 import {
   doctorPatients,
   filterPatientsByName,
-} from '@/src/modules/relationships/application/doctor-patients';
-import { getMePatients, type MyPatientResponse } from '@/src/modules/relationships/infrastructure/relationships-api';
-import { getApiErrorMessage } from '@/src/core/infrastructure/http/errors';
+} from '@/src/modules/relationships/application/use-cases/doctor-patients';
+import { relationshipsRepository } from '@/src/modules/relationships/application/ports/relationships-port';
+import type { MyPatientResponse } from '@/src/modules/relationships/domain/relationships';
+import { getApiErrorMessage } from '@/src/core/domain/errors';
 import { Action, Field } from '@/src/shared/presentation/components/flow-ui';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { Colors, StatusColors } from '@/src/shared/presentation/theme';
@@ -77,7 +70,7 @@ export function ConsultationWizard({
   useEffect(() => {
     if (!initialConsultationId) return;
     let active = true;
-    Promise.all([getConsultation(initialConsultationId), listConsultationDocuments(initialConsultationId)])
+    Promise.all([consultationsGateway().getConsultation(initialConsultationId), consultationsGateway().listConsultationDocuments(initialConsultationId)])
       .then(([consultation, documents]) => {
         if (!active) return;
         if (consultation.status === 'FINALIZED') {
@@ -133,11 +126,11 @@ export function ConsultationWizard({
     }
     void run(async () => {
       if (step === 'patient' && !consultationId) {
-        const created = await createConsultation({ patientId: draft.patientId!, reason: draft.reason });
+        const created = await consultationsGateway().createConsultation({ patientId: draft.patientId!, reason: draft.reason });
         setConsultationId(created.id);
       }
       if (step === 'clinical' && consultationId) {
-        await updateClinicalRecord(consultationId, {
+        await consultationsGateway().updateClinicalRecord(consultationId, {
           clinicalImpression: draft.clinicalImpression,
           diagnosis: draft.diagnosis,
           instructions: draft.instructions,
@@ -145,7 +138,7 @@ export function ConsultationWizard({
       }
       if (step === 'prescriptions' && consultationId) {
         // El backend reemplaza el lote completo: se envía la lista tal como quedó.
-        const saved = await savePrescriptions(consultationId, draft.prescriptions);
+        const saved = await consultationsGateway().savePrescriptions(consultationId, draft.prescriptions);
         update({ prescriptions: saved.prescriptions });
       }
       goNext();
@@ -167,7 +160,7 @@ export function ConsultationWizard({
       return;
     }
     void run(async () => {
-      const closed = await finalizeConsultation(consultationId);
+      const closed = await consultationsGateway().finalizeConsultation(consultationId);
       setFinished({ ...closed, documents: draft.documents });
     });
   };
@@ -285,7 +278,7 @@ function PatientStep({ draft, locked, onSelect, onReason, onPatientName, theme }
   const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
-    getMePatients()
+    relationshipsRepository().getMePatients()
       .then((items) => setPatients(doctorPatients(items)))
       .catch((cause) => setLoadError(getApiErrorMessage(cause, 'No se pudieron cargar tus pacientes.')))
       .finally(() => setLoading(false));
@@ -418,7 +411,7 @@ function DocumentsStep({ consultationId, documents, onAdded, onError, theme }: {
     }
     setProgress(0);
     try {
-      onAdded(await uploadConsultationDocument(consultationId, file, setProgress));
+      onAdded(await consultationsGateway().uploadConsultationDocument(consultationId, file, setProgress));
     } catch (cause) {
       onError(getApiErrorMessage(cause, 'No se pudo subir el documento.'));
     } finally {

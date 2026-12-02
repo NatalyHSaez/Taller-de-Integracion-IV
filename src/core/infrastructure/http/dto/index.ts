@@ -11,5 +11,3 @@ export * from './notification';
 export * from './patient';
 export * from './reading';
 export * from './relation';
-
-export * from './document';
