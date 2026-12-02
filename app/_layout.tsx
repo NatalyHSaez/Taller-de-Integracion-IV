@@ -71,6 +71,30 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
 
         <Stack.Screen
+          name="consulta/nueva"
+          options={{
+            headerShown: true,
+            title: "Nueva consulta",
+          }}
+        />
+
+        <Stack.Screen
+          name="visita/medicion"
+          options={{
+            headerShown: true,
+            title: "Medición en visita",
+          }}
+        />
+
+        <Stack.Screen
+          name="consulta/[id]"
+          options={{
+            headerShown: true,
+            title: "Consulta médica",
+          }}
+        />
+
+        <Stack.Screen
           name="registrar-medicion"
           options={{
             headerShown: true,

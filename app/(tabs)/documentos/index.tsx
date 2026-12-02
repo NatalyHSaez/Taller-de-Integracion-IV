@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useEffect } from 'react';
-import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { appState } from '@/src/core/application/session/app-state';
@@ -49,11 +49,26 @@ export default function DocumentosScreen() {
   const router = useRouter();
   const { selectedPatient, sessionMode, patients, selectPatient } = useAppState();
   const { user } = useAuth();
+  // Solo el médico puede subir documentos (el backend lo exige en cada consulta).
+  const isDoctor = Boolean(user?.roles.includes('DOCTOR'));
   const { theme } = useDocumentsTheme();
 
   const isBackend = sessionMode === 'backend';
   const patientId = isBackend ? patientIdFor(user, selectedPatient?.id) : null;
   const real = usePatientDocuments(patientId);
+
+  // Al volver a esta pantalla (por ejemplo, tras subir un documento) se recarga el listado.
+  const firstFocus = useRef(true);
+  const refreshDocuments = real.refresh;
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      if (isBackend && patientId) void refreshDocuments();
+    }, [isBackend, patientId, refreshDocuments]),
+  );
 
   // Médicos y cuidadores: carga sus pacientes vinculados (el inicio lo hace para cuidadores).
   const linked = isBackend && Boolean(user?.roles.some((role) => role === 'CAREGIVER' || role === 'DOCTOR'));
@@ -145,15 +160,17 @@ export default function DocumentosScreen() {
         )}
       />
 
-      {/* FAB — Subir documento (visible para profesionales) */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Subir documento"
-        onPress={() => router.push('/documentos/subir')}
-        style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}>
-        <MaterialCommunityIcons name="plus" size={26} color={BrandColors.onPrimary} />
-        <Text style={styles.fabLabel}>Subir</Text>
-      </Pressable>
+      {/* FAB — Subir documento (solo médicos) */}
+      {isDoctor && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Subir documento"
+          onPress={() => router.push('/documentos/subir')}
+          style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}>
+          <MaterialCommunityIcons name="plus" size={26} color={BrandColors.onPrimary} />
+          <Text style={styles.fabLabel}>Subir</Text>
+        </Pressable>
+      )}
     </ThemedView>
   );
 }

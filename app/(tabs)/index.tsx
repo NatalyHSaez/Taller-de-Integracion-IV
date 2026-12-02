@@ -19,6 +19,7 @@ import {
 } from '@/src/modules/identity/infrastructure/emergency-contact-storage';
 import { appState } from '@/src/core/application/session/app-state';
 import { createHomeSummary } from '@/src/modules/dashboard/application/home-summary';
+import { DoctorPatientsView } from '@/src/modules/relationships/presentation/components/doctor-patients-view';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -68,7 +69,7 @@ function formatMeasurementDate(date: string) {
   );
 }
 
-export default function ResumenScreen() {
+function CaregiverHome() {
   const { user, selectedPatient, sessionMode } = useAppState();
   const { user: authUser } = useAuth();
 
@@ -496,3 +497,14 @@ const styles = StyleSheet.create({
   pdfChevron: { alignItems: 'center', borderRadius: 18, height: 36, justifyContent: 'center', width: 36 },
   pressed: { opacity: 0.76 },
 });
+
+/** Inicio: el médico ve su listado de pacientes; cuidador y paciente, el resumen de siempre. */
+export default function ResumenScreen() {
+  const { user } = useAuth();
+
+  if (user?.roles.includes('DOCTOR')) {
+    return <DoctorPatientsView />;
+  }
+
+  return <CaregiverHome />;
+}

@@ -42,7 +42,14 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Domicilia necesita acceso a tus fotos para adjuntar documentos clínicos.",
+          "cameraPermission": "Domicilia necesita la cámara para fotografiar documentos clínicos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

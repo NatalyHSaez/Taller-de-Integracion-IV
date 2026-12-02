@@ -2,11 +2,14 @@ import { Redirect, usePathname, useRouter, useSegments } from "expo-router";
 import type { PropsWithChildren } from "react";
 
 import { useAppState } from "@/src/core/presentation/session/use-app-state";
+import { useAuth } from "@/src/modules/identity/presentation/hooks/use-auth";
 
 import { Action, Copy, FlowPage } from "../../../../shared/presentation/components/flow-ui";
 
 export function AccessBoundary({ children }: PropsWithChildren) {
   const { user, selectedPatient, permissions, sessionMode } = useAppState();
+  const { user: authUser } = useAuth();
+  const isDoctor = authUser?.roles.includes("DOCTOR") ?? false;
 
   const path = usePathname();
   const segments = useSegments();
@@ -17,6 +20,25 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   const isPublicPage = path === "/invitacion" || path === "/demo";
 
   const isSelectPatient = path === "/select-patient";
+
+  /*
+   * Médico: no usa paciente seleccionado ni el store de demostración.
+   * Entra a Inicio (listado de pacientes) y a las consultas.
+   */
+  if (isDoctor) {
+    if (isAuthRoute) {
+      return <Redirect href="/(tabs)" />;
+    }
+
+    return children;
+  }
+
+  /*
+   * La consulta domiciliaria la crea solo el médico.
+   */
+  if (path.startsWith("/consulta/nueva") || path.startsWith("/visita")) {
+    return <Redirect href="/(tabs)" />;
+  }
 
   /*
    * Sin sesión solo pueden utilizarse:

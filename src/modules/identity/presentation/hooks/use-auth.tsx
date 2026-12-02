@@ -20,7 +20,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   // Publica la identidad del login sin depender de que la pantalla siga montada.
   useEffect(() => authSession.subscribe(() => {
-    setUser(authSession.mode() === 'backend' ? authSession.user() : null);
+    const doctorMock = authSession.user()?.roles.includes('DOCTOR');
+    setUser(authSession.mode() === 'backend' || doctorMock ? authSession.user() : null);
   }), []);
 
   async function restoreSession() {

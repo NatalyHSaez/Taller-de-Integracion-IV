@@ -39,6 +39,7 @@ scripts/check-architecture.cjs   Verifica las reglas de este documento (npm run 
 | `evaluation`    | evaluacion      | `/patients/{id}/alerts` (y `/parameter-limits`, ver excepciones)                   |
 | `notifications` | notificaciones  | `/notifications`                                                                    |
 | `care`          | atencion        | `/documents` (pendiente: el servicio aún no expone rutas; se usan documentos de ejemplo) |
+| `consultations` | atencion        | `/consultations`, `/consultations/{id}`, `/consultations/{id}/prescriptions`, `/consultations/{id}/documents`, `/consultations/{id}/finalize` (consulta domiciliaria; el listado del paciente `GET /consultations?patientId=` está por confirmar con el backend) |
 
 ## Las cuatro capas de cada módulo
 

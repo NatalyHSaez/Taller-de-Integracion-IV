@@ -1,16 +1,14 @@
-import { StyleSheet } from 'react-native';
-
-import { ThemedText } from '@/src/shared/presentation/components/themed-text';
+import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
+import { PatientConsultationsList } from '@/src/modules/consultations/presentation/components/consultation-views';
 import { ThemedView } from '@/src/shared/presentation/components/themed-view';
 
+/** Atención médica: el paciente ve sus consultas finalizadas. */
 export default function AtencionScreen() {
+  const { user } = useAuth();
+
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title">Atención</ThemedText>
+    <ThemedView style={{ flex: 1 }}>
+      {user && <PatientConsultationsList actor={{ userId: user.id, role: 'PATIENT' }} />}
     </ThemedView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-});
