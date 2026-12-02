@@ -17,7 +17,6 @@ import type { Measurement, MeasurementType } from '@/src/modules/monitoring/doma
 import type { PatientAlert } from '@/src/modules/evaluation/domain/alert';
 import type { PatientCondition } from '@/src/modules/monitoring/domain/patient-condition';
 
-import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import {
   getEmergencyContact
 } from '@/src/modules/identity/infrastructure/emergency-contact-storage';
@@ -75,21 +74,14 @@ function formatMeasurementDate(date: string) {
 
 function CaregiverHome() {
   const { user, selectedPatient, sessionMode } = useAppState();
-  const { user: authUser } = useAuth();
-
-  const emergencyPatientId =
-    sessionMode === 'backend'
-      ? authUser?.roles.includes('PATIENT')
-        ? authUser.id
-        : selectedPatient?.id ?? null
-      : selectedPatient?.id ?? null;
+  const emergencyPatientId = selectedPatient?.id ?? null;
   const isRealSession = sessionMode === "backend";
   const { measurements, permissions, relations } = useDemo();
 
   // Sesión backend: mediciones, alerta y permiso de registro reales del paciente activo
   // (el propio paciente o el seleccionado por el cuidador).
   const homePatientId = isRealSession ? emergencyPatientId : null;
-  const homeRole = authUser?.roles.includes('PATIENT') ? 'patient' : 'caregiver';
+  const homeRole = user?.role ?? 'patient';
   const [homeStore] = useState(() => createHomeSummary());
   const home = useSyncExternalStore(homeStore.subscribe, homeStore.getState, homeStore.getState);
   useEffect(() => {
@@ -106,7 +98,7 @@ function CaregiverHome() {
     }
     void homeStore.refresh();
     // El cuidador también actualiza sus permisos (el paciente pudo cambiarlos).
-    if (homeRole === 'caregiver') void appState.loadRealPatients().catch(() => {});
+    if (homeRole !== 'patient') void appState.loadRealPatients().catch(() => {});
   }, [homeStore, isFocused, homeRole]);
   const homeReady = isRealSession && Boolean(homePatientId) && home.patientId === homePatientId;
   const homeLoading = isRealSession && Boolean(homePatientId) && (!homeReady || (home.loading && !home.loaded));
@@ -279,7 +271,7 @@ function CaregiverHome() {
         </View>
 
         {pendingCount > 0 && <Action label={`${pendingCount} solicitud(es) de cuidador · Revisar`} onPress={() => router.push('/vinculos')} />}
-        {user?.role === 'caregiver' && <Action secondary label="Mis pacientes y vínculos" onPress={() => router.push('/(auth)/select-patient')} />}
+        {(user?.role === 'caregiver' || user?.role === 'doctor') && <Action secondary label="Mis pacientes y vínculos" onPress={() => router.push('/(auth)/select-patient')} />}
 
         <View style={styles.sectionHeader}>
           <ThemedText accessibilityRole="header" style={styles.sectionTitle}>

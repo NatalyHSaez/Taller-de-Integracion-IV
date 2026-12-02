@@ -24,8 +24,9 @@ export default function SelectPatient() {
   const { user, patients, selectPatient, sessionMode } = useAppState();
   const { setUser } = useAuth();
 
+  // El médico solo opera con pacientes cuando su cuenta profesional está verificada.
   const isBackendLinkedUser = sessionMode === 'backend' && user?.source === 'backend' &&
-    (user.role === 'caregiver' || user.role === 'doctor');
+    (user.role === 'caregiver' || (user.role === 'doctor' && user.doctorStatus === 'VERIFIED'));
   const isDoctor = user?.role === 'doctor';
   const userId = user?.id;
   const scope = isBackendLinkedUser ? `${authSession.generation()}:${userId ?? ''}` : '';
@@ -74,6 +75,7 @@ export default function SelectPatient() {
   }, [reloadPatients]);
 
   if (!user) return <Redirect href="/(auth)/login" />;
+  if (user.role === 'doctor' && user.doctorStatus !== 'VERIFIED') return <FlowPage title={user.doctorStatus === 'REJECTED' ? 'Verificación rechazada' : 'Verificación pendiente'}><Copy>Su cuenta profesional requiere verificación.</Copy><Action label="Actualizar estado" onPress={() => { void authService.me().catch(() => setActionError('No se pudo consultar el estado.')); }} /><Copy>{actionError}</Copy><Action label="Cerrar sesión" onPress={() => { void authService.logout(); }} /></FlowPage>;
   if (user.role === 'patient') return <Redirect href="/(tabs)" />;
 
   const loading = isBackendLinkedUser && (loadState.scope !== scope || loadState.loading);
@@ -186,6 +188,7 @@ export default function SelectPatient() {
           />
           {isBackendLinkedUser && !isDoctor && (
             <LeavePatientAction
+              relationshipType={user.role === "doctor" ? "DOCTOR" : "CAREGIVER"}
               patientId={patient.id}
               patientName={patient.name}
               onLeft={reloadPatients}

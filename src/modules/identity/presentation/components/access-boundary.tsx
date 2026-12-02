@@ -6,7 +6,7 @@ import { useAppState } from "@/src/core/presentation/session/use-app-state";
 import { Action, Copy, FlowPage } from "../../../../shared/presentation/components/flow-ui";
 
 export function AccessBoundary({ children }: PropsWithChildren) {
-  const { user, selectedPatient, permissions, sessionMode } = useAppState();
+  const { user, selectedPatient, permissions, sessionMode, linkedPatientsReady } = useAppState();
 
   const path = usePathname();
   const segments = useSegments();
@@ -46,6 +46,11 @@ export function AccessBoundary({ children }: PropsWithChildren) {
    * cuidador autenticado puede necesitar pasar
    * por ella.
    */
+  if (user?.role === "doctor" && user.doctorStatus !== "VERIFIED" && !isSelectPatient) return <Redirect href="/(auth)/select-patient" />;
+  // Login publica la identidad antes de terminar GET /me/patients.
+  // No redirigir al selector mientras se recupera la preferencia del médico.
+  if (user?.role === 'doctor' && user.doctorStatus === 'VERIFIED' &&
+      isAuthRoute && !isSelectPatient && !linkedPatientsReady) return children;
   if (user && isAuthRoute && !isSelectPatient) {
     return <Redirect href={(
       user.role === 'doctor'
@@ -96,7 +101,7 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   /*
    * Permisos del cuidador.
    */
-  if (user?.role === "caregiver" && !isAuthRoute && !isPublicPage) {
+  if ((user?.role === "caregiver" || user?.role === "doctor") && !isAuthRoute && !isPublicPage) {
     const readPage =
       ["/historial", "/graficos", "/seguimiento"].includes(path) ||
       path.startsWith("/lectura/");

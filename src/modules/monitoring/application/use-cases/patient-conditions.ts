@@ -38,3 +38,22 @@ export async function listPatientConditions(patientId: string): Promise<PatientC
   if (authSession.generation() !== generation || !authorized()) throw new ApiError({ code: 'SESSION_CHANGED', message: 'Cambió la sesión, el paciente o sus permisos.' });
   return parsePatientConditions(raw);
 }
+
+/** El servidor conserva la autoridad final sobre el vínculo y los duplicados. */
+export async function assignPatientCondition(patientId: string, conditionCode: string): Promise<void> {
+  const generation = authSession.generation();
+  const authorized = () => {
+    const state = appState.snapshot();
+    return authSession.generation() === generation && state.sessionMode === 'backend' &&
+      state.user?.role === 'doctor' && state.user.doctorStatus === 'VERIFIED' &&
+      state.selectedPatient?.id === patientId && state.permissions.read;
+  };
+  if (!authorized()) throw new ApiError({ code: 'FORBIDDEN', status: 403, message: 'Solo un médico verificado con acceso al paciente puede asignar condiciones.' });
+  const existing = await listPatientConditions(patientId);
+  if (existing.some(item => item.conditionCode === conditionCode)) throw new ApiError({ code: 'CONDITION_ALREADY_ASSIGNED', status: 409, message: 'El paciente ya tiene esta condición.' });
+  if (!authorized()) throw new ApiError({ code: 'SESSION_CHANGED', message: 'Cambió el paciente o la sesión.' });
+  const repository = monitoringRepository();
+  if (!repository.assignPatientCondition) throw new ApiError({ code: 'NOT_CONFIGURED', message: 'La asignación no está configurada.' });
+  await repository.assignPatientCondition(patientId, conditionCode);
+  if (!authorized()) throw new ApiError({ code: 'SESSION_CHANGED', message: 'La sesión cambió. Consulta las condiciones nuevamente.' });
+}

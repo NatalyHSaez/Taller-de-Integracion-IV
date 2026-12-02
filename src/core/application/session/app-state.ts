@@ -22,6 +22,7 @@ export type GlobalAppState = {
   sessionExpired: boolean;
   isAuthenticated: boolean;
   hasSelectedPatient: boolean;
+  linkedPatientsReady: boolean;
 };
 
 let dependencies: AppStateDependencies | null = null;
@@ -79,7 +80,7 @@ async function loadRealPatients(): Promise<void> {
   const user = authSession.user();
   const relationshipType = user?.roles.includes('CAREGIVER')
     ? 'CAREGIVER'
-    : user?.roles.includes('DOCTOR')
+    : user?.roles.includes('DOCTOR') && user.doctorStatus === 'VERIFIED'
       ? 'DOCTOR'
       : null;
   if (!user || !relationshipType) return;
@@ -90,6 +91,11 @@ async function loadRealPatients(): Promise<void> {
       throw new ApiError({ code: 'APP_STATE_NOT_CONFIGURED', message: 'No se configuró la consulta de pacientes.' });
     }
     const patients = checkLinkedPatients(await dependencies.listLinkedPatients(), relationshipType);
+    // El médico retoma el último paciente que eligió en este dispositivo (solo preferencia local).
+    const firstLoad = realPatientsUserId !== userId || realPatientsGeneration !== generation;
+    const remembered = relationshipType === 'DOCTOR' && firstLoad
+      ? (await dependencies.readLastPatient?.(userId).catch(() => null)) ?? null
+      : null;
     if (authSession.mode() !== 'backend' ||
         authSession.generation() !== generation || authSession.user()?.id !== userId) return;
     const sameScope = realPatientsUserId === userId &&
@@ -99,7 +105,8 @@ async function loadRealPatients(): Promise<void> {
     realPatientsGeneration = generation;
     realPatientsRelationshipType = relationshipType;
     if (!sameScope || !patients.some(p => p.patientId === realSelectedPatientId)) {
-      realSelectedPatientId = patients.length === 1 ? patients[0].patientId : null;
+      realSelectedPatientId = patients.find(p => p.patientId === remembered)?.patientId
+        ?? (patients.length === 1 ? patients[0].patientId : null);
     }
     notifyRealPatientsChange();
   } catch (error) {
@@ -131,7 +138,8 @@ function deriveState(): GlobalAppState {
   const role = user?.roles.includes('PATIENT') ? 'patient'
     : user?.roles.includes('CAREGIVER') ? 'caregiver'
       : user?.roles.includes('DOCTOR') ? 'doctor' : null;
-  const expectedRelationshipType = role === 'caregiver' ? 'CAREGIVER' : role === 'doctor' ? 'DOCTOR' : null;
+  const expectedRelationshipType = role === 'caregiver' ? 'CAREGIVER'
+    : role === 'doctor' && user?.doctorStatus === 'VERIFIED' ? 'DOCTOR' : null;
   const belongsToCurrentUser = Boolean(user && expectedRelationshipType &&
     realPatientsRelationshipType === expectedRelationshipType &&
     realPatientsUserId === user.id && realPatientsGeneration === authSession.generation());
@@ -143,7 +151,9 @@ function deriveState(): GlobalAppState {
   const selectedPatient = selfPatient ?? patients.find(p => p.id === realSelectedPatientId) ?? null;
   const linked = belongsToCurrentUser
     ? realPatients.find(p => p.patientId === selectedPatient?.id) : undefined;
-  const permissions = role === 'patient' || role === 'doctor'
+  // El backend autoriza al médico por relación activa, no por permisos individuales.
+  const hasDoctorAccess = role === 'doctor' && user?.doctorStatus === 'VERIFIED' && linked?.relationshipType === 'DOCTOR';
+  const permissions = role === 'patient' || hasDoctorAccess
     ? { alerts: true, read: true, write: true, profile: true }
     : {
         ...permissionsFromCodes(linked?.permissions),
@@ -165,6 +175,7 @@ function deriveState(): GlobalAppState {
     sessionExpired: authSession.snapshot().endReason === 'expired',
     isAuthenticated: Boolean(user && role),
     hasSelectedPatient: Boolean(selectedPatient),
+    linkedPatientsReady: belongsToCurrentUser,
   };
 }
 
@@ -189,13 +200,16 @@ export const appState = {
     const user = authSession.user();
     const relationshipType = user?.roles.includes('CAREGIVER')
       ? 'CAREGIVER'
-      : user?.roles.includes('DOCTOR')
+      : user?.roles.includes('DOCTOR') && user.doctorStatus === 'VERIFIED'
         ? 'DOCTOR'
         : null;
     if (!user || !relationshipType || realPatientsRelationshipType !== relationshipType ||
         realPatientsUserId !== user.id || realPatientsGeneration !== authSession.generation()) return;
     if (!realPatients.some(p => p.patientId === patientId)) return;
     realSelectedPatientId = patientId;
+    if (user.roles.includes('DOCTOR')) {
+      void dependencies?.saveLastPatient?.(user.id, patientId).catch(() => {});
+    }
     notifyRealPatientsChange();
   },
 };

@@ -21,7 +21,7 @@ configureAppState({
   clearClinicalCache() {},
 });
 
-const doctor = { id: 'doc-1', email: 'doc@x.cl', fullName: 'Dra. Ruiz', roles: ['DOCTOR'], status: 'active' };
+const doctor = { id: 'doc-1', email: 'doc@x.cl', fullName: 'Dra. Ruiz', roles: ['DOCTOR'], doctorStatus: 'VERIFIED', status: 'active' };
 const link = (patientId) => ({
   patientId, fullName: `Paciente ${patientId}`, relationshipId: `rel-${patientId}`,
   relationshipType: 'DOCTOR', permissions: ['DOCUMENT_VIEW'], linkedAt: '',

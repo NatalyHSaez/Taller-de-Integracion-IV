@@ -64,9 +64,9 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
       const state = appState.snapshot();
 
       // La sesión real ya cargó /me dentro de authService.login.
-      // Consultamos los pacientes del cuidador sin impedir el acceso si
+      // Consultamos los pacientes del cuidador o médico sin impedir el acceso si
       // falla la red; las pantallas de Inicio y selección permiten reintentar.
-      if (state.user?.role === "caregiver") {
+      if (state.user?.role === "caregiver" || state.user?.role === "doctor") {
         await appState.loadRealPatients().catch(() => {});
       }
 
@@ -330,6 +330,32 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
                   style={[styles.accountLinkText, { color: theme.primary }]}
                 >
                   Crear cuenta de cuidador
+                </Text>
+              </Pressable>
+
+              <View
+                style={[styles.linkDivider, { backgroundColor: theme.border }]}
+              />
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push("/(auth)/professional-register" as Href)}
+                disabled={loading}
+                style={({ pressed }) => [
+                  styles.accountLink,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  color={theme.primary}
+                  name="stethoscope"
+                  size={18}
+                />
+
+                <Text
+                  style={[styles.accountLinkText, { color: theme.primary }]}
+                >
+                  Crear cuenta profesional
                 </Text>
               </Pressable>
             </View>

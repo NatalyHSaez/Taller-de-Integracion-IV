@@ -109,6 +109,7 @@ function RealDoctorCard({ doctor, onChanged }: {
   return <View style={{ gap: 8, marginTop: 12 }}>
     <Copy>{doctor.fullName}</Copy>
     <LinkDetails link={doctor} />
+    <Copy>Los permisos profesionales son definidos por el sistema y no se editan individualmente.</Copy>
     <Action secondary label={busy ? 'Procesando...' : 'Retirar acceso del médico'} disabled={busy} onPress={() => { if (!busy) confirmRevoke(); }} />
     {!!message && <Copy>{message}</Copy>}
   </View>;

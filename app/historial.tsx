@@ -18,7 +18,6 @@ import { ThemedText } from '@/src/shared/presentation/components/themed-text';
 import { ThemedView } from '@/src/shared/presentation/components/themed-view';
 import { type AppTheme, BrandColors, Colors } from '@/src/shared/presentation/theme';
 import { useAppState } from '@/src/core/presentation/session/use-app-state';
-import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { useDemo } from '@/src/modules/demo/presentation/use-demo';
 import type { ReadingResponse } from '@/src/modules/monitoring/infrastructure/readings-api';
@@ -98,15 +97,10 @@ export default function MeasurementHistoryScreen() {
 function BackendHistory() {
   const router = useRouter();
   const { selectedPatient } = useAppState();
-  const { user: authUser } = useAuth();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
-  const patientId = authUser?.roles.includes('PATIENT')
-    ? authUser.id
-    : authUser?.roles.includes('CAREGIVER')
-      ? (selectedPatient?.id ?? null)
-      : null;
+  const patientId = selectedPatient?.id ?? null;
 
   const history = useMemo(() => createReadingsHistory(), []);
   const state = useSyncExternalStore(history.subscribe, history.getState, history.getState);

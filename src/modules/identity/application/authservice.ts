@@ -170,7 +170,7 @@ async function loginWithMock(
 
   const tokens = createRuntimeMockTokens(user.id);
 
-  authSession.startMock(tokens, user);
+  throw new ApiError({ code: "FLOW_NOT_AVAILABLE", message: "La sesión simulada ya no está disponible." });
 
   return tokens;
 }

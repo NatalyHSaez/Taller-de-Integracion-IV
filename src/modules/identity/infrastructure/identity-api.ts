@@ -6,9 +6,9 @@ import type { AuthTokensResponse, CurrentUserResponse } from "@/src/core/infrast
 import {
   apiClient,
   apiSessionRevision,
-  type RegisterData,
-  type RegisterResponse,
 } from "@/src/core/infrastructure/http/api-client";
+import type { RegisterRequest as RegisterData } from "../domain/account-requests";
+type RegisterResponse = CurrentUserResponse;
 import { ApiError } from "@/src/core/infrastructure/http/errors";
 import { saveTokens } from "@/src/core/infrastructure/storage/token-storage";
 

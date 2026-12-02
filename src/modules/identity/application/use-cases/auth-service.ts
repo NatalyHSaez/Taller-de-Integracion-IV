@@ -29,13 +29,16 @@ function normalizeEmail(email: string): string {
 /** La cuenta móvil admite los tres roles que expone TI4-81. */
 function ensureMobileRole(user: CurrentUserResponse): void {
   validateLoginUser(user);
-  if (user.roles.some((role) => role === "PATIENT" || role === "CAREGIVER" || role === "DOCTOR"))
+  if (!user.roles.includes("ADMIN") &&
+      user.roles.some((role) => role === "PATIENT" || role === "CAREGIVER" || role === "DOCTOR"))
     return;
   throw new ApiError({
     code: "FLOW_NOT_AVAILABLE",
     status: 409,
     message:
-      "Esta cuenta no tiene un rol disponible en la aplicación móvil.",
+      user.roles.includes("ADMIN")
+        ? "El acceso administrador se realiza desde la aplicación web."
+        : "Esta cuenta no tiene un rol disponible en la aplicación móvil.",
     details: { roles: user.roles },
   });
 }
@@ -248,7 +251,7 @@ export const authService = {
   /** En backend nunca devuelve pacientes simulados. */
   async getPatients() {
     if (authSession.mode() !== "backend") return [];
-    if (authSession.user()?.roles.includes("CAREGIVER")) {
+    if (authSession.user()?.roles.some(role => role === "CAREGIVER" || role === "DOCTOR")) {
       await appState.loadRealPatients();
     }
     return appState.snapshot().patients;

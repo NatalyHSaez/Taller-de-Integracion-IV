@@ -23,7 +23,6 @@ import { useDemo } from '@/src/modules/demo/presentation/use-demo';
 import type { MeasurementType } from '@/src/modules/monitoring/domain/measurement';
 
 import { useAppState } from '@/src/core/presentation/session/use-app-state';
-import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import { loadChartMeasurements } from '@/src/modules/monitoring/application/measurement-series';
 import type { Measurement } from '@/src/modules/monitoring/domain/measurement';
 
@@ -85,17 +84,10 @@ function formatTime(value: string) {
 export default function GraficosScreen() {
   const { measurements: demoMeasurements } = useDemo();
   const { selectedPatient, sessionMode } = useAppState();
-  const { user: authUser } = useAuth();
 
   const isBackend = sessionMode === 'backend';
 
-  const patientId = isBackend
-    ? authUser?.roles.includes('PATIENT')
-      ? authUser.id
-      : authUser?.roles.includes('CAREGIVER')
-        ? selectedPatient?.id ?? null
-        : null
-    : null;
+  const patientId = selectedPatient?.id ?? null;
 
   const [realMeasurements, setRealMeasurements] = useState<{
     patientId: string;
