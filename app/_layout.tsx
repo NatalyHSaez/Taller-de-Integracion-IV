@@ -1,3 +1,4 @@
+import '@/composition/configure/configure-clinical-record';
 import '@/composition/configure/configure-dashboard';
 import '@/composition/configure/configure-notifications';
 import '@/composition/configure/configure-monitoring';
@@ -7,6 +8,7 @@ import '@/composition/configure/configure-app-state';
 import '@/composition/configure/configure-medical-care';
 import '@/composition/configure/configure-doctor-patients';
 import '@/composition/configure/configure-consultations';
+import { ConfiguredPatientAlertsProvider } from "@/composition/routes/patient-alerts-provider";
 import { AccessBoundary } from "@/src/modules/identity/presentation/components/access-boundary";
 import { AppHeader } from "@/src/modules/dashboard/presentation/components/app-header";
 import { Colors } from "@/src/shared/presentation/theme";
@@ -14,7 +16,13 @@ import { AppStateProvider } from "@/src/core/presentation/session/app-state-cont
 import { AuthProvider, useAuth } from "@/src/modules/identity/presentation/hooks/use-auth";
 import { useColorScheme } from "@/src/shared/presentation/hooks/use-color-scheme";
 
-import { Stack } from "expo-router";
+import { Stack, useRootNavigationState, useRouter } from "expo-router";
+import { useEffect } from "react";
+import { startPushNavigation } from "@/src/modules/notifications/application/use-cases/push-navigation";
+import { NotificationBanner } from "@/src/modules/notifications/presentation/components/notification-banner";
+import { notificationPolling } from "@/src/modules/notifications/application/use-cases/notification-polling";
+import { useNotificationPolling } from "@/src/modules/notifications/presentation/hooks/use-notification-polling";
+import { startPushReception } from "@/src/modules/notifications/application/use-cases/push-reception";
 import {
   DarkTheme,
   DefaultTheme,
@@ -31,6 +39,14 @@ export const unstable_settings = {
 function RootNavigator() {
   const colorScheme = useColorScheme();
   const { loading } = useAuth();
+  const rootKey = useRootNavigationState()?.key;
+  const router = useRouter();
+  useNotificationPolling();
+  useEffect(() => startPushReception(() => notificationPolling.signal()), []);
+  useEffect(() => {
+    if (loading || !rootKey) return;
+    return startPushNavigation(() => router.navigate("/notificaciones"));
+  }, [loading, rootKey, router]);
 
   const themeName = colorScheme === "dark" ? "dark" : "light";
   const appColors = Colors[themeName];
@@ -78,6 +94,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
 
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="alertas-medicas" />
 
         <Stack.Screen
           name="mis-pacientes"
@@ -212,6 +229,7 @@ function RootNavigator() {
           }}
         />
       </Stack>
+      <NotificationBanner />
 
       <StatusBar style="auto" />
     </ThemeProvider>
@@ -222,7 +240,9 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <AppStateProvider>
-        <RootNavigator />
+        <ConfiguredPatientAlertsProvider>
+          <RootNavigator />
+        </ConfiguredPatientAlertsProvider>
       </AppStateProvider>
     </AuthProvider>
   );

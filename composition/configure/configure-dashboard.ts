@@ -11,3 +11,7 @@ configureHomeSummary({
     return mine.find((item) => item.patientId === patientId && item.relationshipType === 'CAREGIVER')?.permissions ?? [];
   },
 });
+
+import { configureMeasurementReport } from '../../src/modules/dashboard/application/ports/measurement-report-port';
+import { generateMeasurementsPdf } from '../../src/modules/dashboard/infrastructure/generate-pdf';
+configureMeasurementReport(generateMeasurementsPdf);

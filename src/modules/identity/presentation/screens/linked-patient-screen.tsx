@@ -26,6 +26,7 @@ import {
   formatManagementMode,
   resolveProfilePatientId,
 } from '@/src/modules/identity/application/use-cases/patient-profile';
+import { PatientConditionsPanel } from '@/src/modules/monitoring/presentation/components/patient-conditions-panel';
 
 function LinkedPatientContent() {
   const router = useRouter();
@@ -363,9 +364,7 @@ function LinkedPatientContent() {
             },
           ]}
         >
-          <ThemedText style={{ color: theme.mutedText }}>
-            La información de enfermedades y medicamentos todavía no está disponible desde el backend.
-          </ThemedText>
+          <PatientConditionsPanel compact />
         </View>
 
       </ScrollView>

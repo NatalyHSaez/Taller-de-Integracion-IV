@@ -43,6 +43,7 @@ function fakeService(initial) {
       const found = db.alerts.find((a) => a.id === alertId);
       if (!found) throw apiError('ALERT_NOT_FOUND', 404);
       found.status = 'READ';
+      found.readAt = NOW.toISOString();
       return undefined; // 204 sin cuerpo
     },
   };
@@ -95,7 +96,7 @@ test('marcar como leída llama una sola vez, procesa 204 y actualiza sin recarga
   await Promise.all([alerts.markRead('a1'), alerts.markRead('a1')]);
   assert.deepEqual(service.calls.markRead, [{ patientId: 'p1', alertId: 'a1' }]);
   const state = alerts.getState();
-  assert.deepEqual(state.items.map((a) => a.id), ['a3'], 'con filtro "Sin leer" desaparece de la lista');
+  assert.deepEqual(state.items.map((a) => a.id), ['a3'], 'con filtro "No leídas" desaparece de la lista');
   assert.deepEqual(state.counts, { all: 3, open: 1, read: 2 });
   assert.equal(service.calls.list.length, listCalls, 'no se recarga la lista');
   assert.deepEqual(state.marking, []);
@@ -108,14 +109,16 @@ test('marcar como leída llama una sola vez, procesa 204 y actualiza sin recarga
   assert.deepEqual(alerts.getState().counts, { all: 3, open: 1, read: 2 });
 });
 
-test('en "Todas" la alerta queda marcada como leída con su fecha', async () => {
+test('en "Todas" la alerta queda marcada y la fecha se obtiene del siguiente GET', async () => {
   const service = fakeService(DATA);
   const alerts = createPatientAlerts(service, { now: () => NOW });
   await alerts.setPatient('p1');
   await alerts.markRead('a3');
   const a3 = alerts.getState().items.find((a) => a.id === 'a3');
   assert.equal(a3.status, 'READ');
-  assert.equal(a3.readAt, NOW.toISOString());
+  assert.equal(a3.readAt, null, '204 no contiene la fecha');
+  await alerts.refresh();
+  assert.equal(alerts.getState().items.find(a => a.id === 'a3').readAt, NOW.toISOString());
 });
 
 test('ALERT_NOT_FOUND quita la alerta y lo explica', async () => {
@@ -185,7 +188,7 @@ test('abrir una alerta sin leer la marca como leída (una sola vez) y el detalle
   assert.deepEqual(service.calls.markRead.map((c) => c.alertId), ['a1']);
   assert.equal(service.db.alerts.find((a) => a.id === 'a1').status, 'READ', 'persiste en el backend');
 
-  // Con el filtro "Sin leer" sale de la lista, pero el detalle sigue abierto y muestra "Leída".
+  // Con el filtro "No leídas" sale de la lista, pero el detalle sigue abierto y muestra "Leída".
   assert.ok(!alerts.getState().items.some((a) => a.id === 'a1'));
   assert.equal(alerts.selected().status, 'READ');
   assert.equal(alerts.getState().counts.open, 1);
@@ -243,23 +246,23 @@ const base = {
 test('la vista muestra contadores, severidad, explicación, fecha y estado', () => {
   const filters = text(AlertFilters({ state: base, theme, onFilter() {} }));
   assert.match(filters, /3 Todas/);
-  assert.match(filters, /2 Sin leer/);
+  assert.match(filters, /2 No leídas/);
   assert.match(filters, /1 Leídas/);
 
   // La cabecera (como en Seguimiento) muestra cuántas faltan por revisar y los filtros.
   const hero = text(AlertsHero({ state: base, theme, onFilter() {} }));
   assert.match(hero, /Tus alertas/);
   assert.match(hero, /Tienes 2 avisos por revisar/);
-  assert.match(hero, /2 Sin leer/);
+  assert.match(hero, /2 No leídas/);
   assert.match(text(AlertsHero({ state: { ...base, patientId: null, counts: null }, theme, onFilter() {} })), /Elige a quién acompañas/);
-  assert.equal(SECTION_TITLES.OPEN, 'Alertas sin leer');
+  assert.equal(SECTION_TITLES.OPEN, 'Alertas no leídas');
 
   let marked = null;
   const card = AlertCard({ alert: alert('a1', 'OPEN', '2026-11-05T10:00:00Z'), marking: false, theme, onMarkRead: (id) => { marked = id; }, onOpen() {} });
   const cardText = text(card);
   assert.match(cardText, /Severidad alta/);
   assert.match(cardText, /Explicación a1/);
-  assert.match(cardText, /Sin leer/);
+  assert.match(cardText, /No leída/);
   assert.match(cardText, /2026/);
   assert.match(cardText, /Marcar como leída/);
   assert.doesNotMatch(text(AlertCard({ alert: alert('a2', 'READ', '2026-11-04T10:00:00Z'), marking: false, theme, onMarkRead() {}, onOpen() {} })), /Marcar como leída/);

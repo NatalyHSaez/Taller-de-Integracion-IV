@@ -31,7 +31,8 @@ test('una marca tardía no modifica otro paciente con el mismo id de alerta', as
   const second = controller.markRead('a');
   pending[0](); await first;
   assert.deepEqual(controller.getState().marking, ['a']);
-  assert.equal(controller.getState().items[0].status, 'OPEN');
+  assert.equal(controller.getState().items[0].status, 'READ', 'solo la marca optimista de la sesión actual');
+  assert.equal(controller.getState().items[0].readAt, null, 'todavía no confirmada');
   pending[1](); await second;
   assert.equal(controller.getState().items[0].status, 'READ');
 });

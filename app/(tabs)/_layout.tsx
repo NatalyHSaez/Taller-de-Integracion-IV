@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { Tabs, usePathname, useRouter } from "expo-router";
-import type { ComponentProps } from "react";
+import { Tabs, useFocusEffect, usePathname, useRouter } from "expo-router";
+import { useCallback, type ComponentProps } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -12,6 +12,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppState } from "@/src/core/presentation/session/use-app-state";
+import { useSharedPatientAlerts } from "@/src/modules/evaluation/presentation/hooks/patient-alerts-context";
+import { NotificationBell } from "@/src/modules/notifications/presentation/components/notification-inbox";
 import { HapticTab } from "@/src/shared/presentation/components/haptic-tab";
 import { useColorScheme } from "@/src/shared/presentation/hooks/use-color-scheme";
 import { BrandColors, Colors } from "@/src/shared/presentation/theme";
@@ -118,18 +120,7 @@ function SharedHeader() {
         </Text>
       </View>
       <View style={styles.headerActions}>
-        <Pressable
-          accessibilityLabel="Abrir notificaciones"
-          accessibilityRole="button"
-          onPress={() => router.push("/notificaciones")}
-          style={styles.notificationButton}
-        >
-          <MaterialCommunityIcons
-            name="bell-outline"
-            size={23}
-            color={theme.primary}
-          />
-        </Pressable>
+        <NotificationBell theme={theme} onPress={() => router.push("/notificaciones")} />
         <Pressable
           accessibilityLabel="Abrir perfil"
           accessibilityRole="button"
@@ -193,6 +184,11 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme === "dark" ? "dark" : "light"];
   const tint = theme.primary;
+  const { controller, state } = useSharedPatientAlerts();
+  const { selectedPatient, permissions, sessionMode } = useAppState();
+  const count = sessionMode === 'backend' && permissions.alerts &&
+    selectedPatient?.id === state.patientId && !state.error ? state.counts?.open : undefined;
+  useFocusEffect(useCallback(() => { void controller.refresh(); }, [controller]));
 
   return (
     <Tabs
@@ -247,7 +243,9 @@ export default function TabLayout() {
         name="alertas"
         options={{
           title: "Alertas",
-          tabBarAccessibilityLabel: "Ir a Alertas",
+          tabBarAccessibilityLabel: count === undefined ? "Ir a Alertas" : `Ir a Alertas, ${count} sin leer`,
+          tabBarBadge: count && count > 0 ? (count > 99 ? "99+" : count) : undefined,
+          tabBarBadgeStyle: { backgroundColor: theme.danger, color: theme.onPrimary },
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon color={color} focused={focused} name="alert-triangle" />
           ),
@@ -321,20 +319,6 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: { fontSize: 14, lineHeight: 20 },
   headerActions: { alignItems: "center", flexDirection: "row", gap: 12 },
-  notificationButton: {
-    alignItems: "center",
-    height: 44,
-    justifyContent: "center",
-    width: 40,
-  },
-  notificationDot: {
-    borderRadius: 5,
-    height: 8,
-    position: "absolute",
-    right: 5,
-    top: 7,
-    width: 8,
-  },
   avatar: {
     alignItems: "center",
     borderRadius: 23,

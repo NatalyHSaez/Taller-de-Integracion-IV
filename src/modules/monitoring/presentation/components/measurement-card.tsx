@@ -31,9 +31,7 @@ function getPresentation(measurement: Measurement): MeasurementPresentation {
         label: 'Presión arterial',
         value: `${measurement.systolic} / ${measurement.diastolic}`,
         unit: 'mmHg',
-        supportingText: `Frecuencia cardíaca: ${measurement.heartRate} lpm`,
         spokenValue: `${measurement.systolic} sobre ${measurement.diastolic} milímetros de mercurio`,
-        spokenSupportingText: `Frecuencia cardíaca: ${measurement.heartRate} latidos por minuto`,
       };
     case 'glucose':
       return {
@@ -43,6 +41,10 @@ function getPresentation(measurement: Measurement): MeasurementPresentation {
         unit: measurement.unit,
         spokenValue: `${measurement.value} miligramos por decilitro`,
       };
+    case 'heart_rate':
+      return { icon: 'heart-pulse', label: 'Frecuencia cardíaca', value: String(measurement.value), unit: measurement.unit, spokenValue: `${measurement.value} latidos por minuto` };
+    case 'single_pressure':
+      return { icon: 'heart-pulse', label: measurement.parameter === 'SBP' ? 'Presión sistólica' : 'Presión diastólica', value: String(measurement.value), unit: measurement.unit, spokenValue: `${measurement.value} milímetros de mercurio` };
     case 'weight':
       return {
         icon: 'scale-bathroom',
@@ -96,7 +98,7 @@ export function MeasurementCard({ measurement }: { measurement: Measurement }) {
       <View style={styles.topRow}>
         <View style={styles.identity}>
           <View
-            style={[styles.iconContainer, { backgroundColor: measurementColors.background }]}> 
+            style={[styles.iconContainer, { backgroundColor: measurementColors.background }]}>
             <MaterialCommunityIcons name={presentation.icon} size={21} color={measurementColors.accent} />
           </View>
           <ThemedText style={styles.label}>{presentation.label}</ThemedText>

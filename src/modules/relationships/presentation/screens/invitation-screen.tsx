@@ -38,6 +38,11 @@ function RealInvitationScreen() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const scanHandled = useRef(false);
+  // Evita consumir dos veces el mismo código (doble toque o escaneo repetido).
+  const linkingRef = useRef(false);
+  // Cuidadores y médicos verificados pueden vincularse con un código del paciente.
+  const canLink = user?.role === "caregiver" ||
+    (user?.role === "doctor" && user.doctorStatus === "VERIFIED");
 
   async function openScanner() {
     setError("");
@@ -73,14 +78,15 @@ function RealInvitationScreen() {
     }
   }
 
-  async function linkPatient() {
-    if (busy || linked || user?.role !== "caregiver") return;
-    const normalized = normalizeLinkCode(code);
+  async function linkPatient(value: string = code) {
+    if (busy || linked || !canLink || linkingRef.current) return;
+    const normalized = normalizeLinkCode(value);
     if (!normalized) {
       setError("Escribe o escanea el código de vinculación.");
       return;
     }
 
+    linkingRef.current = true;
     setBusy(true);
     setError("");
     setScannerOpen(false);
@@ -91,6 +97,7 @@ function RealInvitationScreen() {
     } catch (cause) {
       setError(describeLinkCodeError(cause).message);
     } finally {
+      linkingRef.current = false;
       setBusy(false);
     }
   }
@@ -110,8 +117,8 @@ function RealInvitationScreen() {
             onPress={() => router.push("/(auth)/login")}
           />
         </>
-      ) : user.role !== "caregiver" ? (
-        <Copy>Esta opción está disponible para cuentas de cuidador.</Copy>
+      ) : !canLink ? (
+        <Copy>Esta opción está disponible para cuentas de cuidador y médicos verificados.</Copy>
       ) : linked ? (
         <Card>
           <Copy>Te vinculaste con {linked.patientName}.</Copy>
@@ -157,11 +164,14 @@ function RealInvitationScreen() {
                 facing="back"
                 barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
                 onBarcodeScanned={({ data }) => {
-                  if (scanHandled.current) return;
+                  if (scanHandled.current || linkingRef.current) return;
                   scanHandled.current = true;
-                  setCode(normalizeLinkCode(data));
+                  const scanned = normalizeLinkCode(data);
+                  setCode(scanned);
                   setScannerOpen(false);
                   setError("");
+                  // El médico vincula directamente al escanear el QR del paciente.
+                  if (user.role === "doctor") void linkPatient(scanned);
                 }}
               />
             </View>
@@ -187,7 +197,7 @@ function RealInvitationScreen() {
         onPress={() =>
           router.replace(
             user
-              ? user.role === "caregiver"
+              ? canLink
                 ? "/(auth)/select-patient"
                 : "/(tabs)"
               : "/(auth)/login",

@@ -25,7 +25,7 @@ const FILTERS: { value: NotificationFilter; label: string }[] = [
 
 /** Aviso fijo: no hay push. */
 export const INTERNAL_NOTICE =
-  'Estas notificaciones se consultan dentro de la app. No se envían como notificaciones push al teléfono.';
+  'Estas notificaciones se actualizan mientras la app está activa. No se envían como notificaciones push al teléfono.';
 
 export function formatDateTime(value: string) {
   return new Intl.DateTimeFormat('es-CL', {

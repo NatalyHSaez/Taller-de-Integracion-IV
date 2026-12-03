@@ -1,3 +1,4 @@
+import { NotificationInboxAction } from '@/src/modules/notifications/presentation/components/notification-inbox';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -24,10 +25,11 @@ export default function SelectPatient() {
   const { user, patients, selectPatient, sessionMode } = useAppState();
   const { setUser } = useAuth();
 
-  // El médico solo opera con pacientes cuando su cuenta profesional está verificada.
-  const isBackendLinkedUser = sessionMode === 'backend' && user?.source === 'backend' &&
-    (user.role === 'caregiver' || (user.role === 'doctor' && user.doctorStatus === 'VERIFIED'));
   const isDoctor = user?.role === 'doctor';
+  // clinicalRole solo publica el rol médico cuando la cuenta profesional está verificada.
+  const isBackendLinkedUser = sessionMode === 'backend' && user?.source === 'backend' &&
+    (user.role === 'caregiver' || isDoctor);
+  const isBackendCaregiver = isBackendLinkedUser;
   const userId = user?.id;
   const scope = isBackendLinkedUser ? `${authSession.generation()}:${userId ?? ''}` : '';
   const [loadState, setLoadState] = useState<PatientsLoadState>({
@@ -87,6 +89,7 @@ export default function SelectPatient() {
 
   async function choose(patientId: string) {
     if (selecting || loading) return;
+    const generation = authSession.generation();
     setSelecting(patientId);
     setActionError('');
     try {
@@ -94,7 +97,7 @@ export default function SelectPatient() {
         // La lista puede haber cambiado desde que se mostró la pantalla.
         await appState.loadRealPatients();
         const current = appState.snapshot();
-        if (current.user?.id !== user?.id || current.sessionMode !== 'backend') return;
+        if (current.user?.id !== user?.id || current.sessionMode !== 'backend' || current.user?.role !== user?.role || authSession.generation() !== generation) return;
         if (!current.patients.some((patient) => patient.id === patientId)) {
           throw new Error('El vínculo ya no está activo. Actualiza tus pacientes.');
         }
@@ -104,7 +107,7 @@ export default function SelectPatient() {
       if (appState.snapshot().selectedPatient?.id !== patientId) {
         throw new Error('No se pudo seleccionar al paciente. Comprueba que el vínculo siga vigente.');
       }
-      router.replace('/(tabs)');
+      router.replace(isDoctor ? '/ficha-clinica' : '/(tabs)');
     } catch (cause) {
       setActionError(getApiErrorMessage(cause, 'No fue posible seleccionar el paciente.'));
     } finally {
@@ -139,10 +142,10 @@ export default function SelectPatient() {
     <FlowPage
       title={loading && patients.length === 0
         ? 'Consultando tus pacientes…'
-        : patients.length > 0
-          ? isDoctor ? '¿A qué paciente atenderás?' : '¿A quién acompañas hoy?'
-          : 'Aún no tienes pacientes vinculados'}
-      subtitle={`Hola, ${user.name}. Solo puedes acceder a vínculos aprobados para tu rol.`}>
+        : patients.length > 0 ? (isDoctor ? 'Mis pacientes' : '¿A quién acompañas hoy?') : 'Aún no tienes pacientes vinculados'}
+      subtitle={`Hola, ${user.name}. Solo puedes acceder a vínculos aprobados.`}>
+
+      <NotificationInboxAction />
 
       {linkedConfirmation && (
         <Card>
@@ -163,7 +166,7 @@ export default function SelectPatient() {
           {loading && <Copy>Actualizando relaciones y permisos desde el servidor…</Copy>}
           {!!loadError && <Card><Copy>{loadError}</Copy></Card>}
           {patientsLoaded && patients.length === 0 && (
-            <Copy>No existen vínculos activos para esta cuenta. Solicita un código de vinculación al paciente.</Copy>
+            <Copy>No existen vínculos activos para esta cuenta. {isDoctor ? 'Gestiona la vinculación desde la aplicación web.' : 'Solicita un código de vinculación al paciente.'}</Copy>
           )}
           <Action
             secondary
@@ -180,13 +183,11 @@ export default function SelectPatient() {
         <Card key={patient.id}>
           <Copy>{patient.name}</Copy>
           <Action
-            label={selecting === patient.id
-              ? 'Verificando vínculo…'
-              : isDoctor ? 'Atender a este paciente' : 'Acompañar a este paciente'}
+            label={selecting === patient.id ? 'Verificando vínculo…' : isDoctor ? 'Abrir ficha clínica' : 'Acompañar a este paciente'}
             disabled={loading || Boolean(selecting) || loggingOut}
             onPress={() => void choose(patient.id)}
           />
-          {isBackendLinkedUser && !isDoctor && (
+          {isBackendCaregiver && !isDoctor && (
             <LeavePatientAction
               relationshipType={user.role === "doctor" ? "DOCTOR" : "CAREGIVER"}
               patientId={patient.id}
@@ -197,12 +198,12 @@ export default function SelectPatient() {
         </Card>
       ))}
 
-      <Action
+      {!isDoctor && <Action
         label="Escanear QR o ingresar código de vinculación"
         disabled={loggingOut}
         onPress={() => router.push('/invitacion')}
-      />
-      {isBackendLinkedUser && patientsLoaded && patients.length === 0 && (
+      />}
+      {isBackendCaregiver && !isDoctor && patientsLoaded && patients.length === 0 && (
         <Action secondary label="Ir a mi perfil" onPress={() => router.replace('/perfil')} />
       )}
       <Action

@@ -71,7 +71,8 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
       }
 
       setPassword("");
-      router.replace((state.user?.role === "doctor" ? "/mis-pacientes" : "/(tabs)") as Href);
+      // Médico: entra a Mis pacientes; al elegir un paciente abre su ficha clínica.
+      router.replace((appState.snapshot().user?.role === "doctor" ? "/mis-pacientes" : "/(tabs)") as Href);
     } catch (cause) {
       setError(loginErrorMessage(cause));
     } finally {

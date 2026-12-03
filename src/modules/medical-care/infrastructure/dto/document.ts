@@ -1,4 +1,6 @@
-import type { ISODateTime, UUID } from '@/src/core/infrastructure/http/dto/common';
+/** Identificador y fecha ISO 8601 tal como los envía el backend. */
+type UUID = string;
+type ISODateTime = string;
 
 /** Tipos que acepta el backend (decididos por la firma del archivo, no por la extensión). */
 export type PatientDocumentMimeType = 'application/pdf' | 'image/jpeg' | 'image/png';

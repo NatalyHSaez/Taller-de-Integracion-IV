@@ -52,6 +52,8 @@ export type AlertsState = {
   markError: { alertId: string; kind: AlertErrorKind; message: string } | null;
   /** Alerta abierta en el detalle (datos de la lista). */
   selectedId: string | null;
+  /** Detalle observable incluso si desaparece del filtro OPEN al marcarse. */
+  selectedAlert: PatientAlert | null;
 };
 
 const countsOf = (alerts: PatientAlert[]): AlertCounts => ({
@@ -60,8 +62,27 @@ const countsOf = (alerts: PatientAlert[]): AlertCounts => ({
   read: alerts.filter((a) => a.status === 'READ').length,
 });
 
-export function createPatientAlerts(service: AlertsService, options: { now?: () => Date; initialFilter?: AlertFilter } = {}) {
-  const now = options.now ?? (() => new Date());
+/** Impide que callbacks de un controlador antiguo hagan peticiones o publiquen resultados. */
+export function scopeAlertsService(service: AlertsService, isCurrent: (patientId: string) => boolean): AlertsService {
+  const check = (patientId: string) => {
+    if (!isCurrent(patientId)) throw { status: 403, code: 'FORBIDDEN' };
+  };
+  return {
+    async list(patientId, status) {
+      check(patientId);
+      const result = await service.list(patientId, status);
+      check(patientId);
+      return result;
+    },
+    async markRead(patientId, alertId) {
+      check(patientId);
+      await service.markRead(patientId, alertId);
+      check(patientId);
+    },
+  };
+}
+
+export function createPatientAlerts(service: AlertsService, options: { initialFilter?: AlertFilter } = {}) {
   let state: AlertsState = {
     patientId: null,
     filter: options.initialFilter ?? 'ALL',
@@ -74,6 +95,7 @@ export function createPatientAlerts(service: AlertsService, options: { now?: () 
     marking: [],
     markError: null,
     selectedId: null,
+    selectedAlert: null,
   };
   let generation = 0;
   let patientGeneration = 0;
@@ -83,7 +105,11 @@ export function createPatientAlerts(service: AlertsService, options: { now?: () 
   const listeners = new Set<() => void>();
 
   const set = (patch: Partial<AlertsState>) => {
-    state = { ...state, ...patch };
+    const next = { ...state, ...patch };
+    next.selectedAlert = next.selectedId && !next.error
+      ? all.find(a => a.id === next.selectedId) ?? next.items.find(a => a.id === next.selectedId) ?? null
+      : null;
+    state = next;
     listeners.forEach((listener) => listener());
   };
 
@@ -174,29 +200,34 @@ export function createPatientAlerts(service: AlertsService, options: { now?: () 
       if (pending) return pending;
       const alert = all.find((a) => a.id === alertId) ?? state.items.find((a) => a.id === alertId);
       const patientId = state.patientId;
-      if (!alert || alert.status === 'READ' || !patientId || state.loading || state.refreshing) return Promise.resolve();
+      if (!alert || alert.status === 'READ' || !patientId || state.loading || state.refreshing || state.marking.length) return Promise.resolve();
 
       const current = patientGeneration;
-      set({ marking: [...state.marking, alertId], markError: null });
+      const previousAll = all;
+      const previousItems = state.items;
+      const updateAlert = (a: PatientAlert): PatientAlert =>
+        a.id === alertId ? { ...a, status: 'READ' } : a;
+      all = all.map(updateAlert);
+      set({
+        marking: [alertId], markError: null, counts: countsOf(all),
+        items: state.filter === 'OPEN' ? state.items.filter(a => a.id !== alertId) : state.items.map(updateAlert),
+      });
       const action = (async () => {
         try {
           await service.markRead(patientId, alertId);
           if (current !== patientGeneration) return;
-          const readAt = now().toISOString();
-          const markReadLocal = (a: PatientAlert): PatientAlert =>
-            a.id === alertId ? { ...a, status: 'READ', readAt } : a;
-          all = all.map(markReadLocal);
-          const items =
-            state.filter === 'OPEN'
-              ? state.items.filter((a) => a.id !== alertId)
-              : state.items.map(markReadLocal);
-          set({ items, counts: countsOf(all) });
+          // HTTP 204 confirma el cambio, pero no entrega readAt.
+          // La fecha real se obtiene en el próximo GET; no fabricar una fecha clínica.
         } catch (cause) {
           if (current !== patientGeneration) return;
           const error = classifyAlertError(cause);
           if (error.kind === 'session' || error.kind === 'forbidden') {
             all = [];
             set({ items: [], counts: null, loaded: false, selectedId: null, error });
+          }
+          if (error.kind === 'network') {
+            all = previousAll;
+            set({ items: previousItems, counts: countsOf(all) });
           }
           if (error.kind === 'not_found') {
             // Ya no existe: se quita de la lista y del detalle.
@@ -223,17 +254,23 @@ export function createPatientAlerts(service: AlertsService, options: { now?: () 
      * Detalle con los datos de la lista (el backend no tiene GET individual).
      * Abrir una alerta sin leer la marca como leída (POST .../read). Si falla,
      * sigue sin leer y el detalle ofrece "Marcar como leída" para reintentar.
+     * La revisión médica usa markAsRead: false y exige una acción explícita.
      */
-    open(alertId: string): void {
+    open(alertId: string, options: { markAsRead?: boolean } = {}): void {
+      if (state.marking.length && !state.marking.includes(alertId)) return;
+      if (!state.patientId || state.error || !(all.some(a => a.id === alertId) || state.items.some(a => a.id === alertId))) return;
       set({ selectedId: alertId });
-      void controller.markRead(alertId);
+      if (options.markAsRead !== false) void controller.markRead(alertId);
+    },
+    /** Resumen independiente del filtro que esté utilizando la pantalla de alertas. */
+    openAlerts(): PatientAlert[] {
+      return state.error ? [] : all.filter(a => a.status === 'OPEN');
     },
     close(): void {
       set({ selectedId: null });
     },
     selected(): PatientAlert | null {
-      if (!state.selectedId) return null;
-      return all.find((a) => a.id === state.selectedId) ?? state.items.find((a) => a.id === state.selectedId) ?? null;
+      return state.selectedAlert;
     },
   };
   return controller;

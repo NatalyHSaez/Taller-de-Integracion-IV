@@ -73,7 +73,8 @@ test('P5: un profesional carga y selecciona únicamente sus vínculos médicos',
   assert.equal(state.user.role, 'doctor');
   assert.deepEqual(state.patients.map((patient) => patient.id), [patientA]);
   assert.equal(state.selectedPatient.id, patientA);
-  assert.deepEqual(state.permissions, { alerts: true, read: true, write: true, profile: true });
+  // TI4-94: el vínculo médico da lectura, alertas y ficha, pero no el registro de mediciones del paciente.
+  assert.deepEqual(state.permissions, { alerts: true, read: true, write: false, profile: true });
 });
 
 test('P5: los permisos del vínculo seleccionado no se mezclan con otro paciente', async () => {

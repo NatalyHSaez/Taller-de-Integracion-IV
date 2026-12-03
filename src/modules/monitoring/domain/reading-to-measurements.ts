@@ -23,8 +23,7 @@ export function readingsToMeasurements(
 
     if (
       systolic !== undefined &&
-      diastolic !== undefined &&
-      heartRate !== undefined
+      diastolic !== undefined
     ) {
       result.push({
         id: reading.readingId,
@@ -33,10 +32,16 @@ export function readingsToMeasurements(
         measuredAt: reading.measuredAt,
         systolic,
         diastolic,
-        heartRate,
+        ...(heartRate !== undefined ? { heartRate } : {}),
       });
     }
 
+    if (systolic === undefined || diastolic === undefined) {
+      for (const [parameter, value] of [['SBP', systolic], ['DBP', diastolic]] as const) {
+        if (value !== undefined) result.push({ id: `${reading.readingId}-${parameter}`, readingId: reading.readingId, measuredAt: reading.measuredAt, type: 'single_pressure', parameter, value, unit: 'mmHg' });
+      }
+      if (heartRate !== undefined) result.push({ id: `${reading.readingId}-hr`, readingId: reading.readingId, measuredAt: reading.measuredAt, type: 'heart_rate', value: heartRate, unit: 'bpm' });
+    }
     if (glucose !== undefined) {
       result.push({
         id: `${reading.readingId}-glucose`,

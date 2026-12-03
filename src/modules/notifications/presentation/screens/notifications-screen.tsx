@@ -18,6 +18,7 @@ import {
   formatDateTime,
 } from "@/src/modules/notifications/presentation/components/notifications-view";
 import { PushPermissionPanel } from "@/src/modules/notifications/presentation/components/push-permission-panel";
+import { useUnreadNotificationCount } from "../hooks/use-notification-polling";
 import { useNotifications } from "@/src/modules/notifications/presentation/hooks/use-notifications";
 import { ThemedText } from "@/src/shared/presentation/components/themed-text";
 import { ThemedView } from "@/src/shared/presentation/components/themed-view";
@@ -37,6 +38,7 @@ const STATUS_LABELS: Record<AppNotification["status"], string> = {
 
 export default function NotificacionesScreen() {
   const router = useRouter();
+  const unreadCount = useUnreadNotificationCount();
   const theme = Colors[useColorScheme() === "dark" ? "dark" : "light"];
   const { state, store, ownerId, ownerReady, sessionRevision } = useNotifications();
 
@@ -78,6 +80,7 @@ export default function NotificacionesScreen() {
     if (ownerReady) void store.refresh();
   }, [ownerReady, store]);
 
+  const listBusy = state.loading || state.refreshing || state.loadingMore;
   const renderItem = ({ item }: { item: AppNotification }) => {
     const unread = item.status !== "read";
     const marking = state.marking.includes(item.id);
@@ -127,8 +130,8 @@ export default function NotificacionesScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Marcar notificación como leída"
-            accessibilityState={{ disabled: marking, busy: marking }}
-            disabled={marking}
+            accessibilityState={{ disabled: marking || listBusy, busy: marking }}
+            disabled={marking || listBusy}
             onPress={() => void markRead(item.id)}
             style={({ pressed }) => [
               styles.markButton,
@@ -166,9 +169,9 @@ export default function NotificacionesScreen() {
             <Pressable
               key={filter.key}
               accessibilityRole="tab"
-              accessibilityState={{ selected, disabled: !ownerReady }}
+              accessibilityState={{ selected, disabled: !ownerReady || state.marking.length > 0 }}
               accessibilityLabel={`Filtrar: ${filter.label}`}
-              disabled={!ownerReady}
+              disabled={!ownerReady || state.marking.length > 0}
               onPress={() => void store.setFilter(filter.key)}
               style={({ pressed }) => [
                 styles.filter,
@@ -220,6 +223,7 @@ export default function NotificacionesScreen() {
                 {INTERNAL_NOTICE}
               </ThemedText>
               {ownerReady && <PushPermissionPanel key={`${ownerId}:${sessionRevision}`} theme={theme} />}
+              {unreadCount !== null && <ThemedText style={[styles.small, { color: theme.mutedText }]}>{unreadCount} notificaciones no leídas en total</ThemedText>}
               {ownerReady && state.loaded && !error && (
                 <ThemedText style={[styles.small, { color: theme.mutedText }]}>
                   {state.filter === 'unread'

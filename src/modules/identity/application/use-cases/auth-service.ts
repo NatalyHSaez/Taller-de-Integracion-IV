@@ -1,4 +1,4 @@
-import { appState } from "@/src/core/application/session/app-state";
+import { appState, clinicalRole } from "@/src/core/application/session/app-state";
 import { authSession } from "@/src/core/application/session/auth-session";
 import type { AuthTokensResponse, CurrentUserResponse } from "@/src/core/domain/contracts";
 import type { RegisterRequest } from "@/src/modules/identity/domain/account-requests";
@@ -26,20 +26,16 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/** La cuenta móvil admite los tres roles que expone TI4-81. */
+/** Solo cuentas de paciente, cuidador o médico verificado. */
 function ensureMobileRole(user: CurrentUserResponse): void {
   validateLoginUser(user);
-  if (!user.roles.includes("ADMIN") &&
-      user.roles.some((role) => role === "PATIENT" || role === "CAREGIVER" || role === "DOCTOR"))
-    return;
+  if (clinicalRole(user)) return;
   throw new ApiError({
     code: "FLOW_NOT_AVAILABLE",
     status: 409,
-    message:
-      user.roles.includes("ADMIN")
-        ? "El acceso administrador se realiza desde la aplicación web."
-        : "Esta cuenta no tiene un rol disponible en la aplicación móvil.",
-    details: { roles: user.roles },
+    message: user.roles.includes("DOCTOR")
+      ? "Tu cuenta médica requiere verificación profesional vigente."
+      : "El acceso administrador se realiza desde la aplicación web.",
   });
 }
 
@@ -187,10 +183,14 @@ export const authService = {
           message: "La sesión cambió.",
         });
       }
-      ensureMobileRole(user);
       const previous = authSession.user();
       if (previous && user.id !== previous.id) {
         throw new ApiError({ code: 'INVALID_API_RESPONSE', message: 'El servidor devolvió una identidad distinta a la sesión activa.' });
+      }
+      try { ensureMobileRole(user); } catch (error) {
+        // Una cuenta médica que pierde la verificación no conserva acceso local.
+        if (clinicalRole(previous) === 'doctor') await authService.logout();
+        throw error;
       }
       authSession.setUser(user);
       return user;
@@ -234,8 +234,9 @@ export const authService = {
   async logout(): Promise<void> {
     const token =
       authSession.mode() === "backend" ? authSession.refreshToken() : null;
-    // logoutLocal invalida memoria y borra SecureStore; la revocación remota es best-effort.
-    await Promise.all([identityDependencies().logoutLocal(), revokeBackendSession(token)]);
+    clearLocalSession();
+    // Invalidar memoria primero y borrar tokens incluso cuando el servidor esté caído.
+    await Promise.all([identityDependencies().clearTokens(), revokeBackendSession(token)]);
   },
 
   async register(data: RegisterRequest): Promise<CurrentUserResponse> {
@@ -251,7 +252,7 @@ export const authService = {
   /** En backend nunca devuelve pacientes simulados. */
   async getPatients() {
     if (authSession.mode() !== "backend") return [];
-    if (authSession.user()?.roles.some(role => role === "CAREGIVER" || role === "DOCTOR")) {
+    if (["caregiver", "doctor"].includes(clinicalRole(authSession.user()) ?? "")) {
       await appState.loadRealPatients();
     }
     return appState.snapshot().patients;

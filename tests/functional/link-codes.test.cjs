@@ -101,7 +101,10 @@ test('pantallas: QR solo con code, cuenta regresiva, código para médico y conf
 
   const doctor = read('src', 'modules', 'relationships', 'presentation', 'components', 'doctor-link-code-card.tsx');
   assert.match(doctor, /createPatientLinkCode\(patientId, 'DOCTOR'\)/);
-  assert.match(doctor, /<QRCode value=\{linkCode\.code\}/);
+  assert.match(doctor, /<LinkCodeDisplay\s+code=\{linkCode\.code\}/);
+  const sharedQr = read('src', 'modules', 'relationships', 'presentation', 'components', 'links-ui.tsx');
+  assert.match(sharedQr, /<QRCode value=\{code\}/);
+  assert.match(sharedQr, /<LinkCodeCountdown\s+expiresAt=\{expiresAt\}/);
 
   const invitacion = read('src', 'modules', 'relationships', 'presentation', 'screens', 'invitation-screen.tsx');
   assert.match(invitacion, /consumeLinkCode/);

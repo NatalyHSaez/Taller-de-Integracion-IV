@@ -6,7 +6,7 @@ import { useAppState } from "@/src/core/presentation/session/use-app-state";
 import { Action, Copy, FlowPage } from "../../../../shared/presentation/components/flow-ui";
 
 export function AccessBoundary({ children }: PropsWithChildren) {
-  const { user, selectedPatient, permissions, sessionMode, linkedPatientsReady } = useAppState();
+  const { user, selectedPatient, permissions, sessionMode } = useAppState();
 
   const path = usePathname();
   const segments = useSegments();
@@ -17,13 +17,36 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   const isPublicPage = path === "/invitacion";
 
   const isSelectPatient = path === "/select-patient";
+  const isOwnInbox = path === "/notificaciones" || path.startsWith("/notificacion/");
+  // La bandeja pertenece al usuario autenticado, no a un vínculo clínico.
+  if (user && sessionMode === "backend" && isOwnInbox) return children;
+
+  // El médico no utiliza las pantallas de registro o administración del paciente.
+  if (user?.role === "doctor") {
+    if (isSelectPatient) return children;
+    const hasPatient = Boolean(selectedPatient && permissions.profile);
+    // Pantallas del médico que no dependen de un paciente elegido
+    // (Mis pacientes, nueva consulta y medición en visita reciben el paciente por parámetro).
+    if (["/", "/menu", "/perfil", "/configuracion", "/mis-pacientes"].includes(path) ||
+        path.startsWith("/consulta/") || path.startsWith("/visita/")) return children;
+    if (path === "/ficha-clinica" && hasPatient) return children;
+    if ((path === "/alertas-medicas" || path.startsWith("/lectura/")) &&
+        hasPatient && permissions.alerts && permissions.read) return children;
+    // Atención médica, tratamiento y documentos del paciente elegido.
+    if ((path === "/atencion" || path.startsWith("/atencion/") || path === "/tratamiento" ||
+        path.startsWith("/documentos")) && hasPatient) return children;
+    return <Redirect href={hasPatient ? "/ficha-clinica" : "/(auth)/select-patient"} />;
+  }
+  if ((path === "/ficha-clinica" || path === "/alertas-medicas") && user) return <Redirect href="/(tabs)" />;
+
 
   /*
-   * La consulta domiciliaria la crea solo el médico.
+   * La consulta domiciliaria y la medición en visita son solo del médico
+   * (el médico ya fue atendido en el bloque anterior).
    */
   const isDoctorOnlyPage = path.startsWith("/consulta/nueva") || path.startsWith("/visita");
 
-  if (user && user.role !== "doctor" && isDoctorOnlyPage) {
+  if (user && isDoctorOnlyPage) {
     return <Redirect href="/(tabs)" />;
   }
 
@@ -46,20 +69,11 @@ export function AccessBoundary({ children }: PropsWithChildren) {
    * cuidador autenticado puede necesitar pasar
    * por ella.
    */
-  if (user?.role === "doctor" && user.doctorStatus !== "VERIFIED" && !isSelectPatient) return <Redirect href="/(auth)/select-patient" />;
-  // Login publica la identidad antes de terminar GET /me/patients.
-  // No redirigir al selector mientras se recupera la preferencia del médico.
-  if (user?.role === 'doctor' && user.doctorStatus === 'VERIFIED' &&
-      isAuthRoute && !isSelectPatient && !linkedPatientsReady) return children;
   if (user && isAuthRoute && !isSelectPatient) {
     return <Redirect href={(
-      user.role === 'doctor'
-        ? '/mis-pacientes'
-        : selectedPatient
-          ? '/(tabs)'
-          : user.role === 'patient'
-            ? '/(tabs)'
-            : '/(auth)/select-patient'
+      selectedPatient || user.role === 'patient'
+        ? '/(tabs)'
+        : '/(auth)/select-patient'
     ) as Href} />;
   }
 
@@ -76,12 +90,8 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   const isRealCaregiver =
     sessionMode === "backend" && user?.role === "caregiver";
 
-  const isRealDoctor =
-    sessionMode === "backend" && user?.role === "doctor";
-
   const canAccessWithoutPatient =
     isRealPatient ||
-    (isRealDoctor && (path === "/" || path === "/menu" || path === "/configuracion" || path === "/mis-pacientes" || isDoctorOnlyPage || path.startsWith("/consulta/"))) ||
     (isRealCaregiver &&
       (path === "/" ||
         path === "/menu" ||
@@ -101,7 +111,7 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   /*
    * Permisos del cuidador.
    */
-  if ((user?.role === "caregiver" || user?.role === "doctor") && !isAuthRoute && !isPublicPage) {
+  if (user?.role === "caregiver" && !isAuthRoute && !isPublicPage) {
     const readPage =
       ["/historial", "/graficos", "/seguimiento"].includes(path) ||
       path.startsWith("/lectura/");
