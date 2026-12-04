@@ -24,6 +24,7 @@ type MenuOption = {
   icon: FeatherName;
   route?:
     | "/atencion"
+    | "/mis-pacientes"
     | "/vinculos"
     | "/documentos"
     | "/programas"
@@ -58,6 +59,13 @@ const MAIN_OPTIONS: MenuOption[] = [
   },
 ];
 
+const DOCTOR_PATIENTS_OPTION: MenuOption = {
+  title: "Mis pacientes",
+  description: "Resumen clínico de pacientes vinculados",
+  icon: "users",
+  route: "/mis-pacientes",
+};
+
 const ACCOUNT_OPTIONS: MenuOption[] = [
   {
     title: "Mi perfil",
@@ -84,6 +92,9 @@ export default function MenuScreen() {
   const theme = Colors[isDark ? "dark" : "light"];
 
   const displayName = authUser?.fullName ?? globalUser?.name ?? "Usuario";
+  const mainOptions = globalUser?.role === 'doctor'
+    ? [DOCTOR_PATIENTS_OPTION, ...MAIN_OPTIONS]
+    : MAIN_OPTIONS;
   const initials = displayName
     .trim()
     .split(/\s+/)
@@ -275,8 +286,8 @@ export default function MenuScreen() {
           },
         ]}
       >
-        {MAIN_OPTIONS.map((option, index) =>
-          renderOption(option, index, MAIN_OPTIONS),
+        {mainOptions.map((option, index) =>
+          renderOption(option, index, mainOptions),
         )}
       </View>
 

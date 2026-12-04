@@ -111,7 +111,7 @@ export function revokeDoctorRelationship(relationshipId: string): Promise<void> 
  * El cuidador deja de acompañar a un paciente: busca su vínculo vigente
  * (GET /me/patients) y lo revoca. Si ya no existe, no hay nada que hacer.
  */
-export async function leaveCaregiverRelationship(patientId: string): Promise<void> {
+export async function leaveCaregiverRelationship(patientId: string, type: 'CAREGIVER' | 'DOCTOR' = 'CAREGIVER'): Promise<void> {
   let mine;
   try {
     mine = await relationshipsRepository().getMePatients();
@@ -119,10 +119,11 @@ export async function leaveCaregiverRelationship(patientId: string): Promise<voi
     throw friendlyError(describeRelationshipError(error));
   }
   const relation = mine.find(
-    (item) => item.patientId === patientId && item.relationshipType === 'CAREGIVER',
+    (item) => item.patientId === patientId && item.relationshipType === type,
   );
   if (!relation) return;
-  await revokeCaregiverRelationship(relation.relationshipId);
+  if (type === 'DOCTOR') await revokeDoctorRelationship(relation.relationshipId);
+  else await revokeCaregiverRelationship(relation.relationshipId);
 }
 
 export async function getPatientCaregivers(patientId: string): Promise<LinkedUserResponse[]> {

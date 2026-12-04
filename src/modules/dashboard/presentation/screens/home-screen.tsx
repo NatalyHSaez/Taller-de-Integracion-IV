@@ -15,6 +15,10 @@ import { useAuth } from '@/src/modules/identity/presentation/hooks/use-auth';
 import { appState } from '@/src/core/application/session/app-state';
 import { createHomeSummary } from '@/src/modules/dashboard/application/use-cases/home-summary';
 
+import { generateMeasurementReport } from '../../application/ports/measurement-report-port';
+import { Alert as CrossPlatformAlert } from '@/src/modules/relationships/presentation/confirm-dialog';
+import { DoctorPatientsView } from '@/src/modules/relationships/presentation/components/doctor-patients-view';
+
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 /** Solo estas tres categorías tienen tarjeta de resumen y colores propios. */
@@ -71,8 +75,11 @@ function formatMeasurementDate(date: string) {
  * de sesión. Así no se comparten resultados anteriores entre usuarios.
  */
 export default function ResumenScreen() {
-  const { user, sessionMode } = useAppState();
+  const { user, sessionMode, selectedPatient } = useAppState();
   const sessionKey = `${sessionMode ?? 'none'}:${user?.id ?? 'none'}`;
+  // El médico sin paciente elegido ve su listado (nueva consulta y medición en visita);
+  // con un paciente elegido ve el resumen de ese paciente.
+  if (user?.role === 'doctor' && !selectedPatient) return <DoctorPatientsView />;
   return <ResumenContent key={sessionKey} />;
 }
 
@@ -90,7 +97,7 @@ function ResumenContent() {
   const emergencyPatientId = authUser?.roles.includes('PATIENT')
     ? authUser.id : selectedPatient?.id ?? null;
   const homePatientId = isRealSession && permissions.read ? emergencyPatientId : null;
-  const homeRole = user?.role === 'patient' ? 'patient' : 'caregiver';
+  const homeRole = user?.role ?? 'patient';
 
   // Mantener un único estado de resumen para la sesión actual.
   const [homeStore] = useState(() => createHomeSummary());
@@ -110,7 +117,7 @@ function ResumenContent() {
       return;
     }
     void homeStore.refresh();
-    if (isRealSession && homeRole === 'caregiver') {
+    if (isRealSession && homeRole !== 'patient') {
       void appState.loadRealPatients().catch(() => {});
     }
   }, [homeStore, isFocused, homeRole, isRealSession]);
@@ -218,7 +225,7 @@ function ResumenContent() {
           </View>
         </View>
 
-        {user?.role === 'caregiver' && <Action secondary label="Mis pacientes y vínculos" onPress={() => router.push('/(auth)/select-patient')} />}
+        {(user?.role === 'caregiver' || user?.role === 'doctor') && <Action secondary label="Mis pacientes y vínculos" onPress={() => router.push('/(auth)/select-patient')} />}
 
         <View style={styles.sectionHeader}>
           <ThemedText accessibilityRole="header" style={styles.sectionTitle}>
@@ -310,9 +317,32 @@ function ResumenContent() {
           </Pressable>}
         </View>}
 
+        {summaries.length > 0 && homePatientId && (
+          <Action secondary label="Generar PDF de mediciones" onPress={() => {
+            const current = appState.snapshot();
+            if (current.sessionMode !== 'backend' || current.user?.id !== user?.id ||
+                current.selectedPatient?.id !== homePatientId || !current.permissions.read) return;
+            // Never substitute the caregiver's name for the patient's name.
+            const patientName = current.selectedPatient.name;
+            CrossPlatformAlert.alert('Generar resumen PDF', 'Se incluirán las mediciones disponibles y, si existe, una alerta prioritaria. El archivo contiene información de salud.', [
+              { text: 'Cancelar', style: 'cancel' },
+              { text: 'Generar', onPress: () => {
+                const latest = appState.snapshot();
+                if (latest.sessionMode !== 'backend' || latest.user?.id !== current.user?.id ||
+                    latest.selectedPatient?.id !== homePatientId || !latest.permissions.read) return;
+                const state = homeStore.getState();
+                if (state.patientId !== homePatientId || !state.loaded || state.loading || state.error) return;
+                void generateMeasurementReport({ patientName, measurements: state.measurements,
+                  priorityAlert: latest.permissions.alerts ? state.alert : null }).catch(() =>
+                    CrossPlatformAlert.alert('Error', 'No se pudo generar el resumen.'));
+              } },
+            ]);
+          }} />
+        )}
+
         {priorityAlert && (
           <Pressable
-            accessibilityLabel="Ver alerta activa"
+            accessibilityLabel="Ver alerta sin leer"
             accessibilityRole="button"
             onPress={() => router.navigate('/alertas')}
             style={({ pressed }) => [
@@ -330,7 +360,7 @@ function ResumenContent() {
             />
             <View style={styles.alertCopy}>
               <ThemedText style={[styles.alertTitle, { color: StatusColors.warning.foreground }]}>
-                Tienes una alerta activa
+                Tienes una alerta sin leer
               </ThemedText>
               <ThemedText style={styles.alertMessage} numberOfLines={1}>
                 {priorityAlert.parametro}

@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { appState } from "@/src/core/application/session/app-state";
+import { useAppState } from "@/src/core/presentation/session/use-app-state";
 import { authService } from "@/src/modules/identity/application/use-cases/auth-service";
 import { loginErrorMessage } from "@/src/modules/identity/application/validation/login-validation";
 import { GatewayHealthCard, type GatewayHealthProps } from "@/src/shared/presentation/components/gateway-health-card";
@@ -23,6 +24,7 @@ import { BrandColors, Colors } from "@/src/shared/presentation/theme";
 
 export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }) {
   const router = useRouter();
+  const { sessionExpired } = useAppState();
   const submitting = useRef(false);
   const theme = Colors[useColorScheme() === "dark" ? "dark" : "light"];
 
@@ -35,7 +37,9 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
     null,
   );
 
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    sessionExpired ? "Sesión expirada. Vuelve a iniciar sesión." : "",
+  );
   const [loading, setLoading] = useState(false);
 
   async function submit() {
@@ -60,14 +64,15 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
       const state = appState.snapshot();
 
       // La sesión real ya cargó /me dentro de authService.login.
-      // Consultamos los pacientes del cuidador sin impedir el acceso si
+      // Consultamos los pacientes del cuidador o médico sin impedir el acceso si
       // falla la red; las pantallas de Inicio y selección permiten reintentar.
-      if (state.user?.role === "caregiver") {
+      if (state.user?.role === "caregiver" || state.user?.role === "doctor") {
         await appState.loadRealPatients().catch(() => {});
       }
 
       setPassword("");
-      router.replace("/(tabs)");
+      // Médico: entra a Mis pacientes; al elegir un paciente abre su ficha clínica.
+      router.replace((appState.snapshot().user?.role === "doctor" ? "/mis-pacientes" : "/(tabs)") as Href);
     } catch (cause) {
       setError(loginErrorMessage(cause));
     } finally {
@@ -326,6 +331,32 @@ export default function LoginScreen({ gateway }: { gateway: GatewayHealthProps }
                   style={[styles.accountLinkText, { color: theme.primary }]}
                 >
                   Crear cuenta de cuidador
+                </Text>
+              </Pressable>
+
+              <View
+                style={[styles.linkDivider, { backgroundColor: theme.border }]}
+              />
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push("/(auth)/professional-register" as Href)}
+                disabled={loading}
+                style={({ pressed }) => [
+                  styles.accountLink,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  color={theme.primary}
+                  name="stethoscope"
+                  size={18}
+                />
+
+                <Text
+                  style={[styles.accountLinkText, { color: theme.primary }]}
+                >
+                  Crear cuenta profesional
                 </Text>
               </Pressable>
             </View>

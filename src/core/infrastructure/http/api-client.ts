@@ -47,6 +47,12 @@ export type ApiRequestOptions = {
    * detalle de los microservicios cuando el sistema está degradado.
    */
   acceptedStatuses?: readonly number[];
+
+  /**
+   * "binary" devuelve el cuerpo como ArrayBuffer (archivos, p. ej. documentos descargados).
+   * Por defecto se interpreta como JSON o texto.
+   */
+  responseType?: "json" | "binary";
 };
 
 export type AccessTokenProvider = () =>
@@ -269,9 +275,16 @@ async function buildHeaders(
   return headers;
 }
 
-async function parseSuccessfulResponse<T>(response: Response): Promise<T> {
+async function parseSuccessfulResponse<T>(
+  response: Response,
+  binary = false,
+): Promise<T> {
   if (response.status === 204) {
     return undefined as T;
+  }
+
+  if (binary) {
+    return (await response.arrayBuffer()) as T;
   }
 
   const text = await response.text();
@@ -313,13 +326,20 @@ let refreshFlight: {
   revision: number;
   promise: Promise<string | null>;
 } | null = null;
-let sessionHandlers = {
-  refreshed: (_tokens: AuthTokensResponse) => {},
-  expired: () => {},
+type SessionHandlers = {
+  refreshed: (tokens: AuthTokensResponse) => void;
+  expired: () => void;
+  cleared: () => void;
 };
 
-export function setApiSessionHandlers(handlers: typeof sessionHandlers): void {
-  sessionHandlers = handlers;
+let sessionHandlers: SessionHandlers = {
+  refreshed: (_tokens: AuthTokensResponse) => {},
+  expired: () => {},
+  cleared: () => {},
+};
+
+export function setApiSessionHandlers(handlers: Partial<SessionHandlers>): void {
+  sessionHandlers = { ...sessionHandlers, ...handlers };
 }
 
 export function invalidateApiSession(): void {
@@ -579,7 +599,10 @@ export async function apiRequest<T>(
       throw await apiErrorFromResponse(response);
     }
 
-    const result = await parseSuccessfulResponse<T>(response);
+    const result = await parseSuccessfulResponse<T>(
+      response,
+      options.responseType === "binary",
+    );
     if (options.auth !== false && revision !== sessionRevision) {
       throw new ApiError({
         code: "SESSION_CHANGED",
@@ -734,6 +757,6 @@ export async function fetchWithAuth(
  * Cierre local de la sesión real.
  */
 export async function logoutLocal(): Promise<void> {
-  sessionHandlers.expired();
+  sessionHandlers.cleared();
   await clearTokens();
 }

@@ -1,4 +1,4 @@
-import { Redirect, usePathname, useRouter, useSegments } from "expo-router";
+import { Redirect, usePathname, useRouter, useSegments, type Href } from "expo-router";
 import type { PropsWithChildren } from "react";
 
 import { useAppState } from "@/src/core/presentation/session/use-app-state";
@@ -17,6 +17,38 @@ export function AccessBoundary({ children }: PropsWithChildren) {
   const isPublicPage = path === "/invitacion";
 
   const isSelectPatient = path === "/select-patient";
+  const isOwnInbox = path === "/notificaciones" || path.startsWith("/notificacion/");
+  // La bandeja pertenece al usuario autenticado, no a un vínculo clínico.
+  if (user && sessionMode === "backend" && isOwnInbox) return children;
+
+  // El médico no utiliza las pantallas de registro o administración del paciente.
+  if (user?.role === "doctor") {
+    if (isSelectPatient) return children;
+    const hasPatient = Boolean(selectedPatient && permissions.profile);
+    // Pantallas del médico que no dependen de un paciente elegido
+    // (Mis pacientes, nueva consulta y medición en visita reciben el paciente por parámetro).
+    if (["/", "/menu", "/perfil", "/configuracion", "/mis-pacientes"].includes(path) ||
+        path.startsWith("/consulta/") || path.startsWith("/visita/")) return children;
+    if (path === "/ficha-clinica" && hasPatient) return children;
+    if ((path === "/alertas-medicas" || path.startsWith("/lectura/")) &&
+        hasPatient && permissions.alerts && permissions.read) return children;
+    // Atención médica, tratamiento y documentos del paciente elegido.
+    if ((path === "/atencion" || path.startsWith("/atencion/") || path === "/tratamiento" ||
+        path.startsWith("/documentos")) && hasPatient) return children;
+    return <Redirect href={hasPatient ? "/ficha-clinica" : "/(auth)/select-patient"} />;
+  }
+  if ((path === "/ficha-clinica" || path === "/alertas-medicas") && user) return <Redirect href="/(tabs)" />;
+
+
+  /*
+   * La consulta domiciliaria y la medición en visita son solo del médico
+   * (el médico ya fue atendido en el bloque anterior).
+   */
+  const isDoctorOnlyPage = path.startsWith("/consulta/nueva") || path.startsWith("/visita");
+
+  if (user && isDoctorOnlyPage) {
+    return <Redirect href="/(tabs)" />;
+  }
 
   /*
    * Sin sesión solo pueden utilizarse:
@@ -38,7 +70,11 @@ export function AccessBoundary({ children }: PropsWithChildren) {
    * por ella.
    */
   if (user && isAuthRoute && !isSelectPatient) {
-    return <Redirect href={selectedPatient ? '/(tabs)' : '/(auth)/select-patient'} />;
+    return <Redirect href={(
+      selectedPatient || user.role === 'patient'
+        ? '/(tabs)'
+        : '/(auth)/select-patient'
+    ) as Href} />;
   }
 
   /*
@@ -83,15 +119,11 @@ export function AccessBoundary({ children }: PropsWithChildren) {
     const alertPage = path === "/alertas";
 
     const profilePage = path === '/paciente-vinculado';
-    const unavailablePage =
-      path.startsWith("/documentos") || path === "/atencion";
-
     if (
       (readPage && !permissions.read) ||
       (path === "/registrar-medicion" && !permissions.write) ||
       (alertPage && !permissions.alerts) ||
-      (profilePage && !permissions.profile) ||
-      unavailablePage
+      (profilePage && !permissions.profile)
     ) {
       return (
         <FlowPage title="Acceso limitado">

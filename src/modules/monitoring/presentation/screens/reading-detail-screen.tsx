@@ -1,5 +1,11 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState as NativeAppState } from 'react-native';
+import { doctorAlertScope } from '@/src/modules/identity/application/use-cases/doctor-patient-access';
+import { getApiErrorMessage } from '@/src/core/domain/errors';
+import { authSession } from '@/src/core/application/session/auth-session';
+import { createDoctorAlertReading } from '@/src/modules/monitoring/application/use-cases/doctor-alert-reading';
+import { Action, Copy, FlowPage } from '@/src/shared/presentation/components/flow-ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppState } from '@/src/core/presentation/session/use-app-state';
@@ -25,6 +31,40 @@ import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme
 import { ReadingDetailView, formatValue } from '../components/reading-detail-view';
 
 export default function ReadingDetailScreen() {
+  const { user, selectedPatient, permissions } = useAppState();
+  const generation = useSyncExternalStore(authSession.subscribe, authSession.generation, authSession.generation);
+  const params = useLocalSearchParams<{ readingId: string | string[]; patientId?: string | string[] }>();
+  const router = useRouter();
+  const doctor = user?.role === 'doctor';
+  if (doctor && (!selectedPatient || !permissions.read || !permissions.alerts || !permissions.profile || params.patientId !== selectedPatient.id)) {
+    return <FlowPage title="Lectura no disponible"><Copy>Selecciona la lectura desde las alertas del paciente autorizado.</Copy><Action label="Volver a la ficha clínica" onPress={() => router.replace('/ficha-clinica')} /></FlowPage>;
+  }
+  const key = JSON.stringify([generation, user?.id, user?.role, selectedPatient?.id, permissions.read, permissions.alerts, params.readingId]);
+  if (doctor && selectedPatient) return <DoctorReadingBoundary key={key} patientId={selectedPatient.id} />;
+  return <ReadingDetailContent key={key} doctor={false} />;
+}
+
+/** No mantener datos médicos visibles mientras se vuelve a comprobar el acceso. */
+function DoctorReadingBoundary({ patientId }: { patientId: string }) {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef(0);
+  const router = useRouter();
+  const verify = useCallback(async () => {
+    const n = ++request.current; setReady(false); setError('');
+    try { await doctorAlertScope(patientId).verify(); if (n === request.current) setReady(true); }
+    catch (cause) { if (n === request.current) setError(getApiErrorMessage(cause, 'No se pudo verificar el acceso a la lectura.')); }
+  }, [patientId]);
+  useFocusEffect(useCallback(() => {
+    void verify();
+    const sub = NativeAppState.addEventListener('change', next => { if (next === 'active') void verify(); else { request.current++; setReady(false); } });
+    return () => { sub.remove(); request.current++; setReady(false); };
+  }, [verify]));
+  if (!ready) return <FlowPage title="Detalle de lectura"><Copy>{error || 'Verificando acceso médico…'}</Copy>{!!error && <Action label="Reintentar" onPress={() => void verify()} />}<Action secondary label="Volver a la ficha clínica" onPress={() => router.replace('/ficha-clinica')} /></FlowPage>;
+  return <ReadingDetailContent doctor />;
+}
+
+function ReadingDetailContent({ doctor }: { doctor: boolean }) {
   const router = useRouter();
   const params = useLocalSearchParams<{ readingId: string | string[] }>();
   const readingId = (Array.isArray(params.readingId) ? params.readingId[0] : params.readingId) ?? null;
@@ -36,11 +76,11 @@ export default function ReadingDetailScreen() {
 
   const isBackend = sessionMode === 'backend';
   const patientId = permissions.read ? (selectedPatient?.id ?? null) : null;
-  const canConfirm = isBackend && permissions.write && permissions.read;
+  const canConfirm = !doctor && isBackend && permissions.write && permissions.read;
 
   const detail = useMemo(
-    () => createReadingDetail(getPatientReading),
-    [],
+    () => createReadingDetail(doctor && patientId ? createDoctorAlertReading(patientId) : getPatientReading),
+    [doctor, patientId],
   );
   const state = useSyncExternalStore(detail.subscribe, detail.getState, detail.getState);
 
@@ -53,7 +93,7 @@ export default function ReadingDetailScreen() {
 
   // Impide mostrar datos de otro paciente/lectura durante un cambio de sesión o navegación.
   const matchesScope = state.patientId === patientId && state.readingId === readingId;
-  const reading = matchesScope && permissions.read && sessionMode ? state.reading : null;
+  const reading = matchesScope && permissions.read && sessionMode && (!doctor || !state.error) ? state.reading : null;
   const visibleLoading = !matchesScope && !!patientId && !!readingId;
   const detailError = matchesScope ? state.error : null;
 
@@ -100,7 +140,7 @@ export default function ReadingDetailScreen() {
 
   function goToHistory() {
     if (router.canGoBack()) router.back();
-    else router.replace('/historial');
+    else router.replace(doctor ? '/ficha-clinica' : '/historial');
   }
 
   async function confirmReading() {
@@ -131,6 +171,7 @@ export default function ReadingDetailScreen() {
     onConfirm={() => void confirmReading()}
     onCancelConfirmation={() => { if (!confirmBusy) setConfirmTarget(null); }}
     onRefreshConfirmation={() => { setConfirmTarget(null); void detail.refresh(); }}
+    backLabel={doctor ? "Volver a alertas clínicas" : undefined}
     onGoToHistory={goToHistory}
   />;
 }

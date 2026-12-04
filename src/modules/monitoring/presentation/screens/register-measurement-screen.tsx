@@ -71,7 +71,7 @@ const MEASUREMENT_OPTIONS: MeasurementOption[] = [
 
 /** Parámetros del catálogo que necesita cada tipo de formulario. */
 const REQUIRED_PARAMETERS: Record<FormMeasurementType, ClinicalParameterCode[]> = {
-  blood_pressure: ["SBP", "DBP", "HEART_RATE"],
+  blood_pressure: ["SBP", "DBP"],
   glucose: ["GLUCOSE"],
   weight: ["WEIGHT"],
 };
@@ -174,9 +174,11 @@ export default function RegisterMeasurementScreen() {
     GLUCOSE: glucose,
     WEIGHT: weight,
   };
+  const submittedCodes: ClinicalParameterCode[] = measurementType === "blood_pressure" && catalog?.HEART_RATE && heartRate.trim()
+    ? [...REQUIRED_PARAMETERS[measurementType], "HEART_RATE"] : REQUIRED_PARAMETERS[measurementType];
   const fieldErrors: Partial<Record<ClinicalParameterCode, string>> = {};
   if (catalog) {
-    for (const code of REQUIRED_PARAMETERS[measurementType]) {
+    for (const code of submittedCodes) {
       const definition = catalog[code];
       const message = definition
         ? validateAgainstParameter(definition, fieldValues[code])
@@ -226,7 +228,7 @@ export default function RegisterMeasurementScreen() {
 
   function getSummaryValue() {
     if (measurementType === "blood_pressure") {
-      return `${systolic} / ${diastolic} ${unitOf("SBP")} · ${heartRate} ${unitOf("HEART_RATE")}`;
+      return `${systolic} / ${diastolic} ${unitOf("SBP")}${submittedCodes.includes("HEART_RATE") ? ` · ${heartRate} ${unitOf("HEART_RATE")}` : ""}`;
     }
     if (measurementType === "glucose") return `${glucose} ${unitOf("GLUCOSE")}`;
     return `${weight.replace(".", ",")} ${unitOf("WEIGHT")}`;
@@ -247,7 +249,7 @@ export default function RegisterMeasurementScreen() {
     return (
       <MeasurementInput
         key={code}
-        label={definition.name}
+        label={code === "HEART_RATE" ? `${definition.name} (opcional)` : definition.name}
         value={value}
         onChangeText={edited(onChangeText)}
         unit={definition.unit ?? ""}
@@ -306,7 +308,7 @@ export default function RegisterMeasurementScreen() {
       measured = parseMeasuredAt();
       patientId = resolveActivePatientId();
       request = buildCreateReadingRequest({
-        codes: REQUIRED_PARAMETERS[measurementType],
+        codes: submittedCodes,
         values: fieldValues,
         catalog: catalog ?? {},
         context: measurementType === "glucose" ? glucoseContext : null,

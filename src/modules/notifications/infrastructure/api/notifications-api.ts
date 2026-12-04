@@ -33,10 +33,13 @@ export function toAppNotification(raw: unknown): AppNotification | null {
     (readAt !== null && !isDate(readAt)) ||
     typeof type !== 'string' || !type.trim() ||
     typeof title !== 'string' || !title.trim() ||
-    typeof body !== 'string'
+    typeof body !== 'string' ||
+    (raw.patientId !== undefined && raw.patientId !== null &&
+      (typeof raw.patientId !== 'string' || !raw.patientId.trim()))
   ) return null;
   return {
     id: raw.id, type, title, body,
+    ...(raw.patientId === undefined ? {} : { patientId: raw.patientId as string | null }),
     status: status as NotificationStatus, createdAt, readAt: readAt as string | null,
   };
 }

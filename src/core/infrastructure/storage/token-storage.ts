@@ -106,3 +106,17 @@ export async function clearTokens(): Promise<void> {
     if (failed) throw failed.reason;
   });
 }
+
+// Preferencia local independiente de los tokens; nunca concede acceso clínico.
+function lastPatientKey(userId: string): string {
+  return 'last_doctor_patient.' + Array.from(userId, c => c.codePointAt(0)!.toString(16)).join('_');
+}
+
+export async function readLastDoctorPatient(userId: string): Promise<string | null> {
+  await writes;
+  return getItem(lastPatientKey(userId));
+}
+
+export function saveLastDoctorPatient(userId: string, patientId: string): Promise<void> {
+  return enqueue(() => setItem(lastPatientKey(userId), patientId));
+}

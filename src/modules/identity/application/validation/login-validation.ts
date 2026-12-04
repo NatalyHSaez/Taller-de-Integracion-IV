@@ -9,6 +9,8 @@ export function validateLoginUser(value: unknown): asserts value is CurrentUserR
 
 export function loginErrorMessage(cause: unknown): string {
   const error = normalizeApiError(cause);
+  if (error.code === 'DOCTOR_NOT_VERIFIED') return 'Su cuenta profesional está pendiente de verificación';
+  if (error.status === 429) return 'Demasiados intentos. Espera 5 minutos';
   if (error.status === 401) return 'Correo o contraseña incorrectos. Revisa tus datos.';
   if (error.status === 403) return 'Tu cuenta no tiene permitido iniciar sesión. Contacta al equipo de soporte.';
   if (error.status === 422) return 'Revisa el formato del correo y los datos de acceso.';

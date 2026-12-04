@@ -23,7 +23,9 @@ src/
     evaluation/              ↔ clínico
     notifications/           ↔ notificaciones
     dashboard/               Inicio: combina datos de varios módulos (sin microservicio propio)
-    medical-care/            Atención médica y documentos (sin datos simulados)
+    doctor-patients/         Panel médico: agrega pacientes, ficha, condiciones y alertas
+    medical-care/            Atención médica y documentos clínicos (sin datos simulados)
+    consultations/           Consulta domiciliaria del médico: asistente, adjuntos y vista del paciente
   shared/presentation/       Componentes de UI, tema y hooks visuales comunes
 composition/configure/        Registro de dependencias
 composition/routes/           Puntos de entrada de presentación con inyección
@@ -43,7 +45,9 @@ scripts/check-architecture.cjs   Verifica las reglas de este documento (npm run 
 | `monitoring`    | clínico         | `/patients/{id}/readings`, `/patients/{id}/measurements`, `/clinical-parameters`, `/health-conditions`, `/parameter-limits` |
 | `evaluation`    | clínico         | `/patients/{id}/alerts`                   |
 | `notifications` | notificaciones  | `/notifications`                                                                    |
-| `care`          | atencion        | `/documents` (pendiente: el servicio aún no expone rutas; se usan documentos de ejemplo) |
+| `doctor-patients` | acceso + clínico | `/me/patients`, `/patients/{id}`, `/patients/{id}/conditions`, `/patients/{id}/alerts?status=OPEN` |
+| `medical-care`  | clínico         | `/patients/{id}/consultations`, `/consultations`, `/consultations/{id}`, `/consultations/{id}/prescriptions`, `/consultations/{id}/finalize`, `/patients/{id}/treatment`, `/patients/{id}/documents`, `/documents/{id}/download` |
+| `consultations` | clínico         | `/consultations`, `/consultations/{id}`, `/consultations/{id}/documents`, `/consultations/{id}/prescriptions`, `/consultations/{id}/finalize`, `/patients/{id}/consultations` |
 
 ## Las cuatro capas de cada módulo
 
@@ -120,6 +124,24 @@ externos y la corrección del comportamiento del backend requieren otras verific
 
 `composition/configure/` conecta los puertos de sesión, identidad, relaciones, seguimiento, notificaciones y dashboard con adaptadores reales. Las rutas especiales de login, alertas y configuración delegan en `composition/routes/`. Monitoring contiene los contratos de registro y catálogo y el DTO de lectura. Core mantiene los contratos transversales y una única clase de error. Las fixtures históricas no se importan desde producción.
 
-El backend conserva el Gateway y cuatro microservicios: acceso (identidad y relaciones), clínico (seguimiento, evaluación y atención médica), notificaciones y auditoría. Dashboard combina datos de otros módulos y no tiene microservicio propio. El módulo medical-care actualmente contiene presentación; no inventa documentos. Las condiciones asignadas se consultan en modo de solo lectura, con permisos vigentes y sin caché clínica. Push sigue pendiente.
+El backend conserva el Gateway y cuatro microservicios: acceso (identidad y relaciones), clínico (seguimiento, evaluación y atención médica), notificaciones y auditoría. Dashboard combina datos de otros módulos y no tiene microservicio propio. El módulo doctor-patients agrega para el profesional sus vínculos médicos, datos básicos, condiciones activas y cantidad de alertas abiertas, manteniendo cada resumen aislado por paciente. El módulo medical-care consulta el listado paginado, el detalle de atenciones y el tratamiento activo; además permite a profesionales verificados crear borradores, editar sus datos clínicos, reemplazar prescripciones y finalizar atenciones. También contiene la ficha clínica del paciente (casos de uso y puerto `clinical-record-port`), punto de entrada del médico tras elegir un paciente. No sustituye respuestas del backend con datos simulados. Los documentos clínicos se listan con paginación en la app (`GET /patients/{id}/documents`), se descargan con el token de la sesión y se visualizan en la app (PDF con `react-native-pdf` solo en el teléfono); el puerto `documents-port` los expone a la presentación. El módulo consultations permite al médico crear una consulta domiciliaria, adjuntar archivos (`expo-document-picker`, `expo-image-picker`) y finalizarla; su puerto `consultations-port` se conecta en `composition/configure/configure-consultations.ts`. La medición en visita (`monitoring/application/use-cases/visit-measurements.ts`) valida los valores con los límites técnicos y el rango esperado del paciente antes de registrar la lectura. Las condiciones asignadas se consultan en modo de solo lectura, con permisos vigentes y sin caché clínica. Push sigue pendiente.
 
 La validación estática no reemplaza las pruebas contra el servidor real. Ejecutar `npm run check:arch`, `npm test` y `npx tsc --noEmit` antes de cerrar cambios.
+
+## TI4-94: ficha médica de solo lectura
+
+El acceso común autentica al usuario y consulta `/me`; el rol `DOCTOR` solo se admite si `doctorStatus` es `VERIFIED`. La selección consume `/me/patients` y acepta únicamente relaciones vigentes de tipo `DOCTOR` para este rol. El Gateway vuelve a validar cada consulta. La ruta `app/ficha-clinica.tsx` delega en `medical-care/presentation`; `composition/configure/configure-clinical-record.ts` conecta el repositorio de atención. El médico no entra a las pantallas de registro de mediciones ni cambia permisos del paciente. La ficha revalida sesión y relación al entrar, volver a primer plano y actualizar. El resumen reutiliza el controlador de alertas y las condiciones existentes. Las secciones de consultas, tratamiento y documentos validan el contrato antes de publicar datos. Las descargas utilizan la ruta autenticada fija, no URLs arbitrarias, y un archivo temporal para exportar en dispositivos móviles. El usuario debe proteger los archivos que decida guardar fuera de la aplicación.
+
+### TI4-96 — Gestión de alertas clínicas para el médico
+
+La ruta `/alertas-medicas` recibe el identificador del paciente seleccionado desde la ficha clínica. Solo permite médicos verificados con vínculo vigente y acceso a perfil, alertas y lecturas. Reutiliza el controlador de alertas compartido (TI4-89) para los filtros ALL, OPEN y READ, la actualización optimista y el contador del resumen. El resumen consulta las alertas no leídas (OPEN) independientemente del filtro activo. En la interfaz, OPEN se presenta como «No leída» y READ como «Leída»; estos estados no indican resolución clínica. El médico abre el detalle sin cambiar automáticamente el estado; la acción explícita de marcado utiliza el POST existente.
+
+La lectura asociada se obtiene por su `readingId` mediante el puerto de seguimiento y se valida contra el paciente y la sesión activa. Se revalida la identidad y el vínculo al entrar y al volver a primer plano. La ruta existente de detalle de lectura admite médicos solo con `patientId` coincidente y sin confirmación ni escritura. El contrato actual no identifica la medición causal ni devuelve el rango clínico aplicado: se muestran todas las mediciones de la lectura y no se infieren umbrales a partir de límites técnicos.
+
+### TI4-90 — Polling de notificaciones internas
+
+El controlador `notification-polling.ts` depende del puerto de notificaciones y de un reloj y ciclo de vida inyectados. El hook de presentación traduce AppState/visibilidad web y la raíz inicia un único ciclo. La UI consume el mismo contador observable aislado por usuario y generación de sesión, también en la bandeja médica. Los totales proceden de los filtros `pending` y `sent` del Gateway, sin simular un endpoint ni guardar datos clínicos. Los errores 401/403 limpian la caché. El registro y la entrega remota siguen pendientes del contrato de Integración II; ver `docs/notificaciones.md`.
+
+### TI4-91
+
+El detector de novedades pertenece al dominio de notificaciones; el controlador de polling conserva la observación y la navegación autorizada mediante el repositorio y almacén compartidos. La presentación monta un banner reactivo en la raíz y el detalle realiza el marcado al enfocarse. No se incorporan adaptadores HTTP duplicados, ni se utiliza contenido de payload push como dato clínico.

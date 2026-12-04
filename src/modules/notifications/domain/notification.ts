@@ -11,6 +11,7 @@ export type AppNotification = {
   status: NotificationStatus;
   createdAt: string;
   readAt: string | null;
+  patientId?: string | null;
 };
 
 export type NotificationsPage = { total: number; page: number; size: number; items: AppNotification[] };

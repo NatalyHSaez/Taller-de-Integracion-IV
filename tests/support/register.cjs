@@ -26,6 +26,9 @@ const STUBS = {
   'expo-secure-store': { getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} },
   'expo-constants': { default: { expoConfig: {} }, expoConfig: {} },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
+  // Módulos nativos de archivos: las pruebas solo usan las funciones puras de esos adaptadores.
+  'expo-file-system/legacy': { cacheDirectory: 'file:///cache/', FileSystemUploadType: { MULTIPART: 1 } },
+  'expo-sharing': { isAvailableAsync: async () => false, shareAsync: async () => {} },
 };
 
 /**

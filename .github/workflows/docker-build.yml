@@ -41,4 +41,6 @@ jobs:
         with:
           context: .
           push: true
+          build-args: |
+            EXPO_PUBLIC_API_URL=https://domicilia-api.inf.uct.cl
           tags: ghcr.io/${{ steps.owner.outputs.lc }}/taller-integracion-iv-app:latest
