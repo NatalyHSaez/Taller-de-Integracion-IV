@@ -9,7 +9,10 @@ RUN npm ci
 COPY . .
 
 ARG EXPO_PUBLIC_API_URL=""
-ENV EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL
+
+# Expo lee variables desde archivos .env, no desde ENV de Docker.
+# Escribimos el valor del ARG en .env para que Expo lo encuentre.
+RUN echo "EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL}" > .env
 
 RUN npx expo export --platform web
 
