@@ -8,6 +8,9 @@ RUN npm ci
 
 COPY . .
 
+ARG EXPO_PUBLIC_API_URL=""
+ENV EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL
+
 RUN npx expo export --platform web
 
 # ── Etapa 2: servir con nginx ─────────────────────────────────────
