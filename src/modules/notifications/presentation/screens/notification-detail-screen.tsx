@@ -12,6 +12,7 @@ import {
   INTERNAL_NOTICE,
   NOTIFICATION_STATUS,
   formatDateTime,
+  notificationAppearance,
 } from "@/src/modules/notifications/presentation/components/notifications-view";
 import { useNotifications } from "@/src/modules/notifications/presentation/hooks/use-notifications";
 import { ThemedText } from "@/src/shared/presentation/components/themed-text";
@@ -142,6 +143,8 @@ export default function NotificacionDetalleScreen() {
   }
 
   const status = NOTIFICATION_STATUS[notification.status];
+  const appearance = notificationAppearance(notification.type);
+  const unread = notification.status !== "read";
   return (
     <ThemedView style={styles.container}>
       <ScrollView
@@ -151,17 +154,22 @@ export default function NotificacionDetalleScreen() {
         <View
           style={[
             styles.card,
-            { backgroundColor: theme.surface, borderColor: theme.border },
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              borderLeftColor: appearance.colors.foreground,
+              borderLeftWidth: unread ? 5 : 1,
+            },
           ]}
         >
           <View
             style={[
               styles.badge,
-              { backgroundColor: status.colors.background },
+              { backgroundColor: unread ? appearance.colors.background : status.colors.background },
             ]}
           >
             <ThemedText
-              style={[styles.badgeText, { color: status.colors.foreground }]}
+              style={[styles.badgeText, { color: unread ? appearance.colors.foreground : status.colors.foreground }]}
             >
               {status.label}
             </ThemedText>
@@ -206,7 +214,7 @@ export default function NotificacionDetalleScreen() {
               onPress={() => void markRead()}
               style={[
                 styles.button,
-                { backgroundColor: theme.primary },
+                { backgroundColor: appearance.colors.foreground },
                 marking && styles.disabled,
               ]}
             >
@@ -225,7 +233,7 @@ export default function NotificacionDetalleScreen() {
         {notification.type === 'ALERT' && (
           <View style={styles.card}>
             <ThemedText>El servidor no identifica la alerta exacta asociada a este aviso.</ThemedText>
-            {destination ? <Pressable accessibilityRole="button" onPress={openAlerts} style={[styles.button, { backgroundColor: theme.primary }]}>
+            {destination ? <Pressable accessibilityRole="button" onPress={openAlerts} style={[styles.button, { backgroundColor: appearance.colors.foreground }]}>
               <ThemedText style={[styles.buttonText, { color: theme.onPrimary }]}>Ver alertas del paciente</ThemedText>
             </Pressable> : <ThemedText style={{ color: theme.mutedText }}>Selecciona el paciente correspondiente con permisos vigentes para consultar sus alertas.</ThemedText>}
           </View>

@@ -8,6 +8,7 @@ import { notificationPolling } from '../../application/use-cases/notification-po
 import { ThemedText } from '@/src/shared/presentation/components/themed-text';
 import { useColorScheme } from '@/src/shared/presentation/hooks/use-color-scheme';
 import { Colors } from '@/src/shared/presentation/theme';
+import { notificationAppearance } from './notifications-view';
 
 /** Aviso interno exclusivamente de datos de la API, nunca de contenido push no verificado. */
 export function NotificationBanner() {
@@ -21,6 +22,7 @@ export function NotificationBanner() {
   const opening = useRef(false);
   if (!banner || !owner || session.mode !== 'backend' || !session.tokens?.accessToken ||
       session.user?.id !== owner.id || owner.revision !== revision) return null;
+  const appearance = notificationAppearance(banner.type);
   const open = async () => {
     if (opening.current) return;
     opening.current = true;
@@ -35,14 +37,14 @@ export function NotificationBanner() {
   const bannerWidth = Math.max(0, Math.min(420, width - insets.left - insets.right - side * 2));
   return <View accessibilityLiveRegion="polite" style={[styles.banner, {
     bottom: insets.bottom + 76, right: insets.right + side, width: bannerWidth,
-    backgroundColor: theme.surface, borderColor: theme.border, borderLeftColor: theme.primary,
+    backgroundColor: theme.surface, borderColor: theme.border, borderLeftColor: appearance.colors.foreground,
   }]}>
     <View style={styles.header}>
-      <View style={[styles.icon, { backgroundColor: theme.primarySoft }]}>
-        <MaterialCommunityIcons name="bell-ring-outline" size={22} color={theme.primary} />
+      <View style={[styles.icon, { backgroundColor: appearance.colors.background }]}>
+        <MaterialCommunityIcons name={appearance.icon} size={22} color={appearance.colors.foreground} />
       </View>
       <View style={styles.copy}>
-        <ThemedText style={[styles.eyebrow, { color: theme.mutedText }]}>NUEVA NOTIFICACIÓN</ThemedText>
+        <ThemedText style={[styles.eyebrow, { color: appearance.colors.foreground }]}>NUEVA NOTIFICACIÓN</ThemedText>
         <ThemedText style={styles.title} numberOfLines={2}>{banner.title}</ThemedText>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Cerrar aviso" onPress={() => notificationPolling.dismiss(banner.id, owner.id, revision)}
@@ -52,7 +54,7 @@ export function NotificationBanner() {
     </View>
     <ThemedText style={[styles.body, { color: theme.mutedText }]} numberOfLines={3}>{banner.body}</ThemedText>
     <Pressable accessibilityRole="button" accessibilityLabel="Ver notificación" onPress={() => void open()}
-      style={({ pressed }) => [styles.action, { backgroundColor: theme.primary }, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.action, { backgroundColor: appearance.colors.foreground }, pressed && styles.pressed]}>
       <ThemedText style={[styles.actionText, { color: theme.onPrimary }]}>Ver notificación</ThemedText>
       <MaterialCommunityIcons name="chevron-right" size={20} color={theme.onPrimary} />
     </Pressable>

@@ -1,4 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/src/shared/presentation/components/themed-text';
@@ -17,6 +18,27 @@ const TYPE_LABELS: Record<string, string> = {
   CLINICAL_ALERT: 'Alerta clínica',
   RELATIONSHIP: 'Vínculos',
 };
+
+type NotificationIcon = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+/** Apariencia puramente visual basada en los tipos reales que entrega el backend. */
+export function notificationAppearance(type: string): {
+  colors: { background: string; foreground: string };
+  icon: NotificationIcon;
+} {
+  switch (type.trim().toUpperCase()) {
+    case 'ALERT':
+    case 'CLINICAL_ALERT':
+    case 'ALERTA_CLINICA':
+      return { colors: StatusColors.danger, icon: 'alert-octagon-outline' };
+    case 'WELCOME':
+      return { colors: StatusColors.normal, icon: 'check-circle-outline' };
+    case 'RELATIONSHIP':
+      return { colors: StatusColors.info, icon: 'account-outline' };
+    default:
+      return { colors: StatusColors.info, icon: 'bell-outline' };
+  }
+}
 
 const FILTERS: { value: NotificationFilter; label: string }[] = [
   { value: 'unread', label: 'No leídas' },

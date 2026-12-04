@@ -15,8 +15,8 @@ import type {
   NotificationFilter,
 } from "@/src/modules/notifications/domain/notification";
 import {
-  INTERNAL_NOTICE,
   formatDateTime,
+  notificationAppearance,
 } from "@/src/modules/notifications/presentation/components/notifications-view";
 import { PushPermissionPanel } from "@/src/modules/notifications/presentation/components/push-permission-panel";
 import { useUnreadNotificationCount } from "../hooks/use-notification-polling";
@@ -85,11 +85,17 @@ export default function NotificacionesScreen() {
   const renderItem = ({ item }: { item: AppNotification }) => {
     const unread = item.status !== "read";
     const marking = state.marking.includes(item.id);
+    const appearance = notificationAppearance(item.type);
     return (
       <View
         style={[
           styles.row,
-          { backgroundColor: theme.surface, borderColor: theme.border },
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            borderLeftColor: appearance.colors.foreground,
+            borderLeftWidth: unread ? 4 : StyleSheet.hairlineWidth,
+          },
         ]}
       >
         <Pressable
@@ -106,11 +112,11 @@ export default function NotificacionesScreen() {
             pressed && styles.pressed,
           ]}
         >
-          <View style={[styles.iconBox, { backgroundColor: unread ? theme.primarySoft : theme.surfaceMuted }]}>
+          <View style={[styles.iconBox, { backgroundColor: unread ? appearance.colors.background : theme.surfaceMuted }]}>
             <MaterialCommunityIcons
-              name={unread ? "bell-ring-outline" : "bell-check-outline"}
+              name={appearance.icon}
               size={25}
-              color={unread ? theme.primary : theme.mutedText}
+              color={unread ? appearance.colors.foreground : theme.mutedText}
             />
           </View>
           <View style={styles.textGroup}>
@@ -118,9 +124,9 @@ export default function NotificacionesScreen() {
               <ThemedText numberOfLines={2} style={[styles.title, unread && styles.unreadTitle]}>
                 {item.title}
               </ThemedText>
-              <View style={[styles.statusPill, { backgroundColor: unread ? theme.primarySoft : theme.surfaceMuted }]}>
-                {unread && <View style={[styles.statusDot, { backgroundColor: theme.primary }]} />}
-                <ThemedText style={[styles.statusText, { color: unread ? theme.primary : theme.mutedText }]}>
+              <View style={[styles.statusPill, { backgroundColor: unread ? appearance.colors.background : theme.surfaceMuted }]}>
+                {unread && <View style={[styles.statusDot, { backgroundColor: appearance.colors.foreground }]} />}
+                <ThemedText style={[styles.statusText, { color: unread ? appearance.colors.foreground : theme.mutedText }]}>
                   {STATUS_LABELS[item.status]}
                 </ThemedText>
               </View>
@@ -138,7 +144,7 @@ export default function NotificacionesScreen() {
               </ThemedText>
             </View>
           </View>
-          <MaterialCommunityIcons name="chevron-right" size={22} color={theme.primary} style={styles.chevron} />
+          <MaterialCommunityIcons name="chevron-right" size={22} color={unread ? appearance.colors.foreground : theme.mutedText} style={styles.chevron} />
         </Pressable>
         {unread && (
           <Pressable
@@ -155,11 +161,11 @@ export default function NotificacionesScreen() {
             ]}
           >
             {marking ? (
-              <ActivityIndicator size="small" color={theme.primary} />
+              <ActivityIndicator size="small" color={appearance.colors.foreground} />
             ) : (
               <>
-                <MaterialCommunityIcons name="check-circle-outline" size={19} color={theme.primary} />
-                <ThemedText style={[styles.markText, { color: theme.primary }]}>Marcar como leída</ThemedText>
+                <MaterialCommunityIcons name="check-circle-outline" size={19} color={appearance.colors.foreground} />
+                <ThemedText style={[styles.markText, { color: appearance.colors.foreground }]}>Marcar como leída</ThemedText>
               </>
             )}
           </Pressable>
@@ -265,12 +271,6 @@ export default function NotificacionesScreen() {
           }
           ListHeaderComponent={
             <View style={styles.header}>
-              <View style={[styles.notice, { backgroundColor: theme.primarySoft }]}>
-                <View style={[styles.noticeIcon, { backgroundColor: theme.surface }]}>
-                  <MaterialCommunityIcons name="information-outline" size={21} color={theme.primary} />
-                </View>
-                <ThemedText style={[styles.noticeText, { color: theme.mutedText }]}>{INTERNAL_NOTICE}</ThemedText>
-              </View>
               {ownerReady && <PushPermissionPanel key={`${ownerId}:${sessionRevision}`} theme={theme} />}
               {(unreadCount !== null || (ownerReady && state.loaded && !error)) && (
                 <View style={[styles.summary, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -417,9 +417,6 @@ const styles = StyleSheet.create({
   },
   list: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 32, gap: 12 },
   header: { gap: 12, paddingBottom: 4 },
-  notice: { alignItems: "flex-start", borderRadius: 16, flexDirection: "row", gap: 11, padding: 14 },
-  noticeIcon: { alignItems: "center", borderRadius: 11, height: 38, justifyContent: "center", width: 38 },
-  noticeText: { flex: 1, fontSize: 13, lineHeight: 19 },
   summary: {
     alignItems: "center", borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, flexDirection: "row", gap: 12,
     padding: 14, shadowColor: BrandColors.shadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08,
