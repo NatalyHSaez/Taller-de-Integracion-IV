@@ -1,5 +1,12 @@
+import * as FileSystem from 'expo-file-system/legacy';
+
+import { API_V1_URL } from '../../../../core/infrastructure/config/api-config';
 import { ApiError } from '../../../../core/domain/errors';
 import { apiClient } from '../../../../core/infrastructure/http/api-client';
+import { getAccessToken } from '../../../../core/infrastructure/storage/token-storage';
+import type { PatientDocumentResponse } from '../dto/document';
+import type { ClinicalDocument } from '../../domain/clinical-document';
+import { isDocumentMimeType } from '../../domain/clinical-document';
 import type {
   ConsultationPage,
   CreateConsultationRequest,
@@ -186,4 +193,59 @@ export const medicalCareApi = {
     );
     return parseConsultation(raw);
   },
+
+  async listConsultationDocuments(consultationId: string): Promise<ClinicalDocument[]> {
+    const response = await apiClient.get<PatientDocumentResponse[]>(
+      `/consultations/${encodeURIComponent(consultationId)}/documents`,
+    );
+    return (response ?? []).map(toDocument);
+  },
+
+  async uploadConsultationDocument(
+    consultationId: string,
+    file: { uri: string; name: string; mimeType?: string | null },
+    onProgress?: (fraction: number) => void,
+  ): Promise<ClinicalDocument> {
+    const token = await getAccessToken();
+    if (!token) throw new ApiError({ code: 'UNAUTHORIZED', status: 401, message: 'No autenticado.' });
+
+    const type = file.mimeType ?? 'application/octet-stream';
+    const task = FileSystem.createUploadTask(
+      `${API_V1_URL}/consultations/${encodeURIComponent(consultationId)}/documents`,
+      file.uri,
+      {
+        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+        fieldName: 'file',
+        mimeType: type,
+        parameters: {},
+        headers: { Authorization: `Bearer ${token}` },
+      },
+      (data) => {
+        if (data.totalByteSent > 0 && data.totalBytesExpectedToSend > 0) {
+          onProgress?.(data.totalByteSent / data.totalBytesExpectedToSend);
+        }
+      },
+    );
+
+    const result = await task.uploadAsync();
+    if (!result || result.status < 200 || result.status >= 300) {
+      throw new ApiError({
+        code: 'UPLOAD_FAILED',
+        status: result?.status ?? 500,
+        message: 'No se pudo subir el documento.',
+      });
+    }
+    return toDocument(JSON.parse(result.body) as PatientDocumentResponse);
+  },
 };
+
+function toDocument(raw: PatientDocumentResponse): ClinicalDocument {
+  return {
+    id: raw.id,
+    fileName: raw.originalFilename,
+    mimeType: isDocumentMimeType(raw.mimeType) ? raw.mimeType : 'application/pdf',
+    sizeBytes: raw.sizeBytes,
+    createdAt: raw.createdAt,
+    url: raw.downloadUrl,
+  };
+}

@@ -1,11 +1,14 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { createConsultationDetailController } from '../../application/use-cases/consultations';
+import { medicalCareGateway } from '../../application/ports/medical-care-port';
 import type { Prescription } from '../../domain/consultation';
+import type { ClinicalDocument } from '../../domain/clinical-document';
+import { formatFileSize } from '../../domain/clinical-document';
 import { useAppState } from '../../../../core/presentation/session/use-app-state';
 import { ConsultationStatusBadge, formatConsultationDate } from '../components/consultation-card';
 import { ThemedText } from '../../../../shared/presentation/components/themed-text';
@@ -44,6 +47,28 @@ export default function ConsultationDetailScreen() {
   }
 
   const consultation = state.item;
+  const [documents, setDocuments] = useState<ClinicalDocument[]>([]);
+
+  useEffect(() => {
+    if (!consultationId) return;
+    let active = true;
+    medicalCareGateway()
+      .listConsultationDocuments(consultationId)
+      .then((docs) => { if (active) setDocuments(docs); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [consultationId]);
+
+  const openDocument = useCallback(async (doc: ClinicalDocument) => {
+    if (doc.url) {
+      try {
+        await Linking.openURL(doc.url);
+      } catch {
+        Alert.alert('Error', 'No se pudo abrir el documento.');
+      }
+    }
+  }, []);
+
   return (
     <ThemedView style={styles.screen}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom + 24, 36) }]}>
@@ -97,6 +122,35 @@ export default function ConsultationDetailScreen() {
             <PrescriptionCard key={prescription.id} prescription={prescription} theme={theme} />
           ))}
         </View>
+
+        {documents.length > 0 && (
+          <View style={styles.prescriptionsBlock}>
+            <View style={styles.sectionHeading}>
+              <MaterialCommunityIcons name="file-document-outline" size={22} color={theme.primary} />
+              <ThemedText style={styles.sectionTitle}>Documentos clínicos</ThemedText>
+            </View>
+            {documents.map((doc) => (
+              <Pressable
+                key={doc.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Abrir documento ${doc.fileName}`}
+                onPress={() => void openDocument(doc)}
+                style={({ pressed }) => [styles.docCard, { backgroundColor: theme.surface, borderColor: theme.border }, pressed && styles.pressed]}
+              >
+                <MaterialCommunityIcons
+                  name={doc.mimeType === 'application/pdf' ? 'file-pdf-box' : 'file-image-outline'}
+                  size={28}
+                  color={theme.primary}
+                />
+                <View style={styles.docInfo}>
+                  <ThemedText style={styles.docName} numberOfLines={1}>{doc.fileName}</ThemedText>
+                  <ThemedText style={[styles.docMeta, { color: theme.mutedText }]}>{formatFileSize(doc.sizeBytes)}</ThemedText>
+                </View>
+                <MaterialCommunityIcons name="open-in-new" size={20} color={theme.mutedText} />
+              </Pressable>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </ThemedView>
   );
@@ -182,4 +236,8 @@ const styles = StyleSheet.create({
   instructions: { fontSize: 14, fontStyle: 'italic', lineHeight: 20, marginTop: 4 },
   emptyPrescription: { fontSize: 15, lineHeight: 22, textAlign: 'center' },
   pressed: { opacity: 0.76 },
+  docCard: { alignItems: 'center', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 12, padding: 14 },
+  docInfo: { flex: 1, minWidth: 0 },
+  docName: { fontSize: 15, fontWeight: '700' },
+  docMeta: { fontSize: 13, lineHeight: 18 },
 });

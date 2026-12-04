@@ -1,4 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -15,7 +17,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppState } from '../../../../core/presentation/session/use-app-state';
 import { createConsultationManagementController } from '../../application/use-cases/consultation-management';
+import { medicalCareGateway } from '../../application/ports/medical-care-port';
 import type { PrescriptionRequest } from '../../domain/consultation';
+import type { ClinicalDocument } from '../../domain/clinical-document';
+import { formatFileSize } from '../../domain/clinical-document';
 import { ThemedText } from '../../../../shared/presentation/components/themed-text';
 import { ThemedView } from '../../../../shared/presentation/components/themed-view';
 import { useColorScheme } from '../../../../shared/presentation/hooks/use-color-scheme';
@@ -62,10 +67,22 @@ export default function ConsultationEditorScreen() {
   const [observations, setObservations] = useState('');
   const [indications, setIndications] = useState('');
   const [prescriptions, setPrescriptions] = useState<EditablePrescription[]>([]);
+  const [documents, setDocuments] = useState<ClinicalDocument[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   useEffect(() => {
     if (consultationId) void controller.open(consultationId);
   }, [consultationId, controller]);
+
+  // Cargar documentos al abrir un borrador
+  useEffect(() => {
+    if (!consultationId) return;
+    let active = true;
+    medicalCareGateway().listConsultationDocuments(consultationId)
+      .then((docs) => { if (active) setDocuments(docs); })
+      .catch(() => {}); // silencioso: documentos son opcionales
+    return () => { active = false; };
+  }, [consultationId]);
 
   useEffect(() => {
     if (!state.item || initializedId.current === state.item.id) return;
@@ -160,6 +177,53 @@ export default function ConsultationEditorScreen() {
     setPrescriptions((current) => current.map((prescription) => prescription.localId === localId
       ? { ...prescription, [field]: value }
       : prescription));
+  };
+
+  const pickDocument = async () => {
+    if (!consultationId) return;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      setUploadProgress(0);
+      const doc = await medicalCareGateway().uploadConsultationDocument(
+        consultationId,
+        { uri: asset.uri, name: asset.name, mimeType: asset.mimeType },
+        setUploadProgress,
+      );
+      setDocuments((current) => [...current, doc]);
+    } catch (cause) {
+      Alert.alert('Error', cause instanceof Error ? cause.message : 'No se pudo subir el documento.');
+    } finally {
+      setUploadProgress(null);
+    }
+  };
+
+  const pickImage = async () => {
+    if (!consultationId) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: 'images',
+        quality: 0.8,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const name = asset.fileName ?? `foto-${Date.now()}.jpg`;
+      setUploadProgress(0);
+      const doc = await medicalCareGateway().uploadConsultationDocument(
+        consultationId,
+        { uri: asset.uri, name, mimeType: asset.type === 'image' ? 'image/jpeg' : (asset.mimeType ?? 'image/jpeg') },
+        setUploadProgress,
+      );
+      setDocuments((current) => [...current, doc]);
+    } catch (cause) {
+      Alert.alert('Error', cause instanceof Error ? cause.message : 'No se pudo subir la imagen.');
+    } finally {
+      setUploadProgress(null);
+    }
   };
 
   if (user?.role !== 'doctor') {
@@ -272,6 +336,54 @@ export default function ConsultationEditorScreen() {
           </Section>
         )}
 
+        {editing && (
+          <Section title="Documentos clínicos" icon="file-document-outline" theme={theme}>
+            <ThemedText style={[styles.emptyText, { color: theme.mutedText }]}>
+              Exámenes, informes o imágenes clínicas. PDF, JPG o PNG (máx. 10 MB).
+            </ThemedText>
+            {documents.map((doc) => (
+              <View key={doc.id} style={[styles.docItem, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
+                <MaterialCommunityIcons
+                  name={doc.mimeType === 'application/pdf' ? 'file-pdf-box' : 'file-image-outline'}
+                  size={24}
+                  color={theme.primary}
+                />
+                <View style={styles.flex}>
+                  <ThemedText style={styles.docName} numberOfLines={1}>{doc.fileName}</ThemedText>
+                  <ThemedText style={[styles.docSize, { color: theme.mutedText }]}>{formatFileSize(doc.sizeBytes)}</ThemedText>
+                </View>
+                <MaterialCommunityIcons name="check-circle" size={20} color={theme.primary} />
+              </View>
+            ))}
+            {uploadProgress !== null ? (
+              <View style={[styles.progressBar, { backgroundColor: theme.border }]}>
+                <View style={[styles.progressFill, { backgroundColor: theme.primary, width: `${Math.round(uploadProgress * 100)}%` }]} />
+              </View>
+            ) : (
+              <View style={styles.docButtons}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void pickDocument()}
+                  style={({ pressed }) => [styles.secondaryButton, { borderColor: theme.primary }, pressed && styles.pressed]}
+                >
+                  <MaterialCommunityIcons name="file-plus-outline" size={20} color={theme.primary} />
+                  <ThemedText style={[styles.secondaryButtonText, { color: theme.primary }]}>Adjuntar archivo</ThemedText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void pickImage()}
+                  style={({ pressed }) => [styles.secondaryButton, { borderColor: theme.primary }, pressed && styles.pressed]}
+                >
+                  <MaterialCommunityIcons name="camera-outline" size={20} color={theme.primary} />
+                  <ThemedText style={[styles.secondaryButtonText, { color: theme.primary }]}>Tomar foto</ThemedText>
+                </Pressable>
+              </View>
+            )}
+          </Section>
+        )}
+
         {state.error && (
           <ThemedText accessibilityRole="alert" style={[styles.message, { backgroundColor: theme.dangerBackground, color: theme.danger }]}>
             {state.error.message}
@@ -310,7 +422,7 @@ export default function ConsultationEditorScreen() {
 
 function Section({ title, icon, theme, children }: {
   title: string;
-  icon: 'stethoscope' | 'pill';
+  icon: 'stethoscope' | 'pill' | 'file-document-outline';
   theme: AppTheme;
   children: ReactNode;
 }) {
@@ -423,4 +535,10 @@ const styles = StyleSheet.create({
   centerText: { fontSize: 15, lineHeight: 22 },
   blockedTitle: { fontSize: 18, fontWeight: '700', lineHeight: 26, textAlign: 'center' },
   pressed: { opacity: 0.76 },
+  docItem: { alignItems: 'center', borderRadius: 11, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 10, padding: 12 },
+  docName: { fontSize: 14, fontWeight: '600' },
+  docSize: { fontSize: 12, lineHeight: 18 },
+  docButtons: { flexDirection: 'row', gap: 10 },
+  progressBar: { borderRadius: 4, height: 6, overflow: 'hidden' as const },
+  progressFill: { borderRadius: 4, height: 6 },
 });

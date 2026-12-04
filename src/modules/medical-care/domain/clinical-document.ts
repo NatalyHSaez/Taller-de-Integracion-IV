@@ -18,6 +18,8 @@ export type ClinicalDocument = {
   sizeBytes: number;
   /** ISO 8601. */
   createdAt: string;
+  /** URL de descarga del documento, si está disponible. */
+  url?: string;
 };
 
 const MIME_LABELS: Record<DocumentMimeType, string> = {

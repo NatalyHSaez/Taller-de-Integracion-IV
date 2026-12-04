@@ -7,6 +7,9 @@ import type {
   SavePrescriptionsRequest,
   UpdateConsultationRequest,
 } from '../../domain/consultation';
+import type { ClinicalDocument } from '../../domain/clinical-document';
+
+export type ConsultationAttachment = { uri: string; name: string; mimeType?: string | null };
 
 export type MedicalCareGateway = {
   getConsultations(patientId: string, page: number, size: number): Promise<ConsultationPage>;
@@ -17,6 +20,12 @@ export type MedicalCareGateway = {
   savePrescriptions(consultationId: string, body: SavePrescriptionsRequest): Promise<MedicalConsultation>;
   finalizeConsultation(consultationId: string): Promise<MedicalConsultation>;
   getDoctors(patientId: string): Promise<MedicalProfessional[]>;
+  listConsultationDocuments(consultationId: string): Promise<ClinicalDocument[]>;
+  uploadConsultationDocument(
+    consultationId: string,
+    file: ConsultationAttachment,
+    onProgress?: (fraction: number) => void,
+  ): Promise<ClinicalDocument>;
 };
 
 let gateway: MedicalCareGateway | undefined;
