@@ -21,12 +21,14 @@ import { medicalCareGateway } from '../../application/ports/medical-care-port';
 import type { PrescriptionRequest } from '../../domain/consultation';
 import type { ClinicalDocument } from '../../domain/clinical-document';
 import { formatFileSize } from '../../domain/clinical-document';
+import { generatePrescriptionPdf, generateExamOrderPdf, type ExamOrderItem } from '../utils/pdf-generator';
 import { ThemedText } from '../../../../shared/presentation/components/themed-text';
 import { ThemedView } from '../../../../shared/presentation/components/themed-view';
 import { useColorScheme } from '../../../../shared/presentation/hooks/use-color-scheme';
 import { Colors, type AppTheme } from '../../../../shared/presentation/theme';
 
 type EditablePrescription = PrescriptionRequest & { localId: string };
+type EditableExamOrder = ExamOrderItem & { localId: string };
 
 function localDateTime(iso = new Date().toISOString()): string {
   const date = new Date(iso);
@@ -49,6 +51,14 @@ function newPrescription(): EditablePrescription {
   };
 }
 
+function newExamOrder(): EditableExamOrder {
+  return {
+    localId: `${Date.now()}-${Math.random()}`,
+    examName: '',
+    indication: '',
+  };
+}
+
 export default function ConsultationEditorScreen() {
   const params = useLocalSearchParams<{ consultationId?: string | string[] }>();
   const consultationId = Array.isArray(params.consultationId) ? params.consultationId[0] : params.consultationId;
@@ -67,8 +77,10 @@ export default function ConsultationEditorScreen() {
   const [observations, setObservations] = useState('');
   const [indications, setIndications] = useState('');
   const [prescriptions, setPrescriptions] = useState<EditablePrescription[]>([]);
+  const [examOrders, setExamOrders] = useState<EditableExamOrder[]>([]);
   const [documents, setDocuments] = useState<ClinicalDocument[]>([]);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [generatingPdf, setGeneratingPdf] = useState<'prescription' | 'exam' | null>(null);
 
   useEffect(() => {
     if (consultationId) void controller.open(consultationId);
@@ -177,6 +189,75 @@ export default function ConsultationEditorScreen() {
     setPrescriptions((current) => current.map((prescription) => prescription.localId === localId
       ? { ...prescription, [field]: value }
       : prescription));
+  };
+
+  const updateExamOrder = (localId: string, field: keyof ExamOrderItem, value: string) => {
+    setExamOrders((current) => current.map((order) => order.localId === localId
+      ? { ...order, [field]: value }
+      : order));
+  };
+
+  const generatePrescriptionDoc = async () => {
+    if (!consultationId || prescriptions.length === 0) return;
+    const incomplete = prescriptions.some((p) => !p.medicationName.trim() || !p.dose.trim() || !p.frequency.trim());
+    if (incomplete) {
+      Alert.alert('Datos incompletos', 'Completa medicamento, dosis y frecuencia en cada prescripción antes de generar el PDF.');
+      return;
+    }
+    try {
+      setGeneratingPdf('prescription');
+      setUploadProgress(0);
+      const doc = await generatePrescriptionPdf(
+        consultationId,
+        prescriptions.map((p) => ({
+          medicationName: p.medicationName.trim(),
+          dose: p.dose.trim(),
+          frequency: p.frequency.trim(),
+          duration: p.duration?.trim() || null,
+          instructions: p.instructions?.trim() || null,
+        })),
+        selectedPatient?.name ?? 'Paciente',
+        user?.name ?? 'Profesional de salud',
+        setUploadProgress,
+      );
+      setDocuments((current) => [...current, doc]);
+      Alert.alert('PDF generado', 'La receta fue generada y guardada en documentos clínicos.');
+    } catch (cause) {
+      Alert.alert('Error', cause instanceof Error ? cause.message : 'No se pudo generar el PDF de la receta.');
+    } finally {
+      setGeneratingPdf(null);
+      setUploadProgress(null);
+    }
+  };
+
+  const generateExamOrderDoc = async () => {
+    if (!consultationId || examOrders.length === 0) return;
+    const incomplete = examOrders.some((o) => !o.examName.trim());
+    if (incomplete) {
+      Alert.alert('Datos incompletos', 'Ingresa el nombre de cada examen antes de generar el PDF.');
+      return;
+    }
+    try {
+      setGeneratingPdf('exam');
+      setUploadProgress(0);
+      const doc = await generateExamOrderPdf(
+        consultationId,
+        examOrders.map((o) => ({
+          examName: o.examName.trim(),
+          indication: o.indication.trim(),
+        })),
+        selectedPatient?.name ?? 'Paciente',
+        user?.name ?? 'Profesional de salud',
+        setUploadProgress,
+      );
+      setDocuments((current) => [...current, doc]);
+      Alert.alert('PDF generado', 'La orden de examen fue generada y guardada en documentos clínicos.');
+    } catch (cause) {
+      Alert.alert('Error', cause instanceof Error ? cause.message : 'No se pudo generar el PDF de la orden.');
+    } finally {
+      setGeneratingPdf(null);
+      setUploadProgress(null);
+    }
   };
 
   const pickDocument = async () => {
@@ -333,6 +414,67 @@ export default function ConsultationEditorScreen() {
               onPress={() => void savePrescriptions()}
               theme={theme}
             />
+            {prescriptions.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || generatingPdf !== null}
+                onPress={() => void generatePrescriptionDoc()}
+                style={({ pressed }) => [styles.pdfButton, { backgroundColor: theme.primarySoft, borderColor: theme.primary }, pressed && styles.pressed]}
+              >
+                {generatingPdf === 'prescription'
+                  ? <ActivityIndicator size="small" color={theme.primary} />
+                  : <MaterialCommunityIcons name="file-pdf-box" size={20} color={theme.primary} />}
+                <ThemedText style={[styles.pdfButtonText, { color: theme.primary }]}>Generar receta PDF</ThemedText>
+              </Pressable>
+            )}
+          </Section>
+        )}
+
+        {editing && (
+          <Section title="Órdenes de examen" icon="clipboard-pulse-outline" theme={theme}>
+            {examOrders.length === 0 && (
+              <ThemedText style={[styles.emptyText, { color: theme.mutedText }]}>No hay exámenes solicitados.</ThemedText>
+            )}
+            {examOrders.map((order, index) => (
+              <View key={order.localId} style={[styles.prescription, { borderColor: theme.border }]}>
+                <View style={styles.prescriptionHeader}>
+                  <ThemedText style={styles.prescriptionTitle}>Examen {index + 1}</ThemedText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Eliminar examen ${index + 1}`}
+                    disabled={busy}
+                    onPress={() => setExamOrders((current) => current.filter((item) => item.localId !== order.localId))}
+                    style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
+                  >
+                    <MaterialCommunityIcons name="delete-outline" size={22} color={theme.danger} />
+                  </Pressable>
+                </View>
+                <Field label="Nombre del examen *" value={order.examName} onChangeText={(value) => updateExamOrder(order.localId, 'examName', value)} placeholder="Ej. Hemograma completo" theme={theme} />
+                <Field label="Indicación clínica" value={order.indication} onChangeText={(value) => updateExamOrder(order.localId, 'indication', value)} multiline placeholder="Motivo del examen o instrucciones" theme={theme} />
+              </View>
+            ))}
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => setExamOrders((current) => [...current, newExamOrder()])}
+              style={({ pressed }) => [styles.secondaryButton, { borderColor: theme.primary }, pressed && styles.pressed]}
+            >
+              <MaterialCommunityIcons name="plus" size={20} color={theme.primary} />
+              <ThemedText style={[styles.secondaryButtonText, { color: theme.primary }]}>Agregar examen</ThemedText>
+            </Pressable>
+            {examOrders.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || generatingPdf !== null}
+                onPress={() => void generateExamOrderDoc()}
+                style={({ pressed }) => [styles.pdfButton, { backgroundColor: theme.primarySoft, borderColor: theme.primary }, pressed && styles.pressed]}
+              >
+                {generatingPdf === 'exam'
+                  ? <ActivityIndicator size="small" color={theme.primary} />
+                  : <MaterialCommunityIcons name="file-pdf-box" size={20} color={theme.primary} />}
+                <ThemedText style={[styles.pdfButtonText, { color: theme.primary }]}>Generar orden de examen PDF</ThemedText>
+              </Pressable>
+            )}
           </Section>
         )}
 
@@ -422,7 +564,7 @@ export default function ConsultationEditorScreen() {
 
 function Section({ title, icon, theme, children }: {
   title: string;
-  icon: 'stethoscope' | 'pill' | 'file-document-outline';
+  icon: 'stethoscope' | 'pill' | 'file-document-outline' | 'clipboard-pulse-outline';
   theme: AppTheme;
   children: ReactNode;
 }) {
@@ -535,6 +677,8 @@ const styles = StyleSheet.create({
   centerText: { fontSize: 15, lineHeight: 22 },
   blockedTitle: { fontSize: 18, fontWeight: '700', lineHeight: 26, textAlign: 'center' },
   pressed: { opacity: 0.76 },
+  pdfButton: { alignItems: 'center', borderRadius: 11, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 46, paddingHorizontal: 14 },
+  pdfButtonText: { fontSize: 15, fontWeight: '700' },
   docItem: { alignItems: 'center', borderRadius: 11, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 10, padding: 12 },
   docName: { fontSize: 14, fontWeight: '600' },
   docSize: { fontSize: 12, lineHeight: 18 },
