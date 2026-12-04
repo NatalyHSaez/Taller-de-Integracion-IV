@@ -5,8 +5,8 @@
  */
 import * as Print from 'expo-print';
 
-import { medicalCareGateway } from '../../../application/ports/medical-care-port';
-import type { ClinicalDocument } from '../../../domain/clinical-document';
+import { medicalCareGateway } from '../../application/ports/medical-care-port';
+import type { ClinicalDocument } from '../../domain/clinical-document';
 
 export type PrescriptionPdfItem = {
   medicationName: string;
